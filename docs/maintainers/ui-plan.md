@@ -1,6 +1,6 @@
 # Platform UI/UX plan
 
-Make the platform look and feel like www.codeclarity.io, consolidate a UI that has grown two of everything, and put the research flow first. The decision and its rejected alternatives are in [ADR 0008](adr/0008-platform-takes-identity-from-landing-page.md).
+Make the platform look and feel like www.codeclarity.io, consolidate a UI that has grown two of everything, and put the research flow first. The decision and its rejected alternatives are in [ADR 0008](../adr/0008-platform-takes-identity-from-landing-page.md).
 
 ## Principles
 

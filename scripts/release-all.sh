@@ -181,12 +181,12 @@ has_release_workflow() {
 releaser() {
 	if has_release_workflow "$1"; then
 		ci_release_on "$1" ||
-			die "$1 has a release workflow but CI_RELEASE is not true (see docs/ci-release-test.md)"
+			die "$1 has a release workflow but CI_RELEASE is not true (see docs/maintainers/ci-release-test.md)"
 		echo workflow
 	elif actions_releases "$1"; then
 		echo actions
 	elif actions_can_release "$1"; then
-		die "$1 has a releasing caller but CI_RELEASE is not true (see docs/ci-release-test.md)"
+		die "$1 has a releasing caller but CI_RELEASE is not true (see docs/maintainers/ci-release-test.md)"
 	else
 		echo script
 	fi

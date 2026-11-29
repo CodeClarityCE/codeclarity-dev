@@ -1,0 +1,28 @@
+name: Feature request
+description: Suggest something CodeClarity should do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you are trying to do, and what gets in the way today.
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: What you would like
+      description: How CodeClarity could help. A sketch, an example or a link to another tool doing it is welcome.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives
+      description: Workarounds or other approaches you have considered.
+  - type: textarea
+    id: context
+    attributes:
+      label: Anything else
+      description: Ecosystems, package managers or integrations involved, screenshots, or other context.

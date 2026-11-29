@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/CodeClarityCE/codeclarity-dev/security/advisories/new
+    about: Report it privately, never in a public issue.
+  - name: Installing and running an instance
+    url: https://github.com/CodeClarityCE/deployment#readme
+    about: The deployment guide covers install, TLS, ports, upgrades and the support matrix.
+  - name: Ask a question
+    url: https://discord.gg/5m6qrxrVzc
+    about: Questions and discussion on the CodeClarity Discord.
