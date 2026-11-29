@@ -82,7 +82,8 @@
       <div class="grid" id="grid"></div>
     </div>
     <script>
-      const theme = new URLSearchParams(location.search).get("theme") || "light";
+      // Only "dark" or "light", never the raw query value.
+      const theme = new URLSearchParams(location.search).get("theme") === "dark" ? "dark" : "light";
       if (theme === "dark") document.documentElement.classList.add("dark");
       const tiles = [
         { cls: "a", icon: "bug", title: "Vulnerabilities", sub: "NVD, OSV, GCVE and FriendsOfPHP, with CVSS, EPSS and CISA KEV", shot: "findings" },
@@ -106,8 +107,17 @@
             el.className = "tile " + t.cls;
             el.innerHTML =
               `<div class="head"><div class="icon"><svg viewBox="0 0 24 24">${icons[t.icon]}</svg></div>` +
-              `<div><h2>${t.title}</h2><p class="sub">${t.sub}</p></div></div>` +
-              (t.shot ? `<div class="shot"><img src="shots/${t.shot}-${theme}.png" alt="" style="width:${(t.zoom || 1) * 100}%"></div>` : "");
+              `<div><h2>${t.title}</h2><p class="sub">${t.sub}</p></div></div>`;
+            if (t.shot) {
+              const shot = document.createElement("div");
+              shot.className = "shot";
+              const img = document.createElement("img");
+              img.src = `shots/${t.shot}-${theme}.png`;
+              img.alt = "";
+              img.style.width = `${(t.zoom || 1) * 100}%`;
+              shot.appendChild(img);
+              el.appendChild(shot);
+            }
             grid.appendChild(el);
           }
           return Promise.all([...document.images].map((i) => i.decode()));
