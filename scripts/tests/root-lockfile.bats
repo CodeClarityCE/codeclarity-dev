@@ -94,3 +94,79 @@ lockfile() {
 	[[ "$output" == *"Usage: scripts/root-lockfile.sh check"* ]]
 	[ ! -s "$DOCKER_LOG" ]
 }
+
+# Takes docker off PATH and stands in for the devcontainer broker: its client logs its arguments,
+# prints BROKER_OUT and exits BROKER_STATUS.
+fake_broker() {
+	rm "$BATS_TEST_TMPDIR/bin/docker"
+	PATH="$(tr ':' '\n' <<<"$PATH" | while read -r d; do [[ -x "$d/docker" ]] || printf '%s:' "$d"; done)"
+	touch "$CODECLARITY_BROKER_SOCKET"
+	export CODECLARITY_BROKER_CLIENT="$BATS_TEST_TMPDIR/broker-client.sh"
+	export BROKER_LOG="$BATS_TEST_TMPDIR/broker.log"
+	cat >"$CODECLARITY_BROKER_CLIENT" <<'CLIENT'
+printf '%s\n' "$*" >>"$BROKER_LOG"
+printf '%s' "${BROKER_OUT:-}"
+exit "${BROKER_STATUS:-0}"
+CLIENT
+	write_file . pnpm-lock.yaml "lockfileVersion: '9.0'"
+}
+
+@test "without docker, update writes the lockfile the broker regenerated" {
+	fake_broker
+	BROKER_OUT=$'lockfileVersion: \'9.0\'\nnew: true\n' run lockfile update
+	[ "$status" -eq 0 ]
+	[ "$(cat "$BROKER_LOG")" = root-lockfile ]
+	[ "$(cat "$ROOT_DIR/pnpm-lock.yaml")" = $'lockfileVersion: \'9.0\'\nnew: true' ]
+}
+
+@test "without docker, a failed broker run keeps pnpm-lock.yaml and reports pnpm's reason" {
+	fake_broker
+	BROKER_OUT='amqplib@2.4.0 does not meet the minimumReleaseAge constraint' BROKER_STATUS=1 run lockfile update
+	[ "$status" -ne 0 ]
+	[[ "$output" == *"pnpm refused a version published less than minimumReleaseAge"* ]]
+	[ "$(cat "$ROOT_DIR/pnpm-lock.yaml")" = "lockfileVersion: '9.0'" ]
+}
+
+@test "without docker, check passes when the broker regenerates the same lockfile" {
+	fake_broker
+	BROKER_OUT=$'lockfileVersion: \'9.0\'\n' run lockfile check
+	[ "$status" -eq 0 ]
+}
+
+@test "without docker, check fails with the diff when the broker regenerates a different lockfile" {
+	fake_broker
+	BROKER_OUT=$'lockfileVersion: \'9.0\'\nnew: true\n' run lockfile check
+	[ "$status" -ne 0 ]
+	[[ "$output" == *"+new: true"* ]]
+	[[ "$output" == *"Run scripts/root-lockfile.sh update and commit pnpm-lock.yaml"* ]]
+	[ "$(cat "$ROOT_DIR/pnpm-lock.yaml")" = "lockfileVersion: '9.0'" ]
+}
+
+@test "docker is used when it is installed, even with a broker" {
+	touch "$CODECLARITY_BROKER_SOCKET"
+	export CODECLARITY_BROKER_CLIENT="$BATS_TEST_TMPDIR/no-client.sh"
+	run lockfile check
+	[ "$status" -eq 0 ]
+	grep -qF -- "corepack pnpm install --lockfile-only" "$DOCKER_LOG"
+}
+
+@test "without docker or a broker it stops and says so" {
+	fake_broker
+	rm "$CODECLARITY_BROKER_SOCKET"
+	run lockfile update
+	[ "$status" -ne 0 ]
+	[[ "$output" == *"docker is not installed, and there is no devcontainer broker"* ]]
+	[ ! -e "$BROKER_LOG" ]
+}
+
+@test "the broker pins the same Node image and corepack as this script" {
+	script="$BATS_TEST_DIRNAME/../root-lockfile.sh"
+	broker="$BATS_TEST_DIRNAME/../../.devcontainer/broker/lockfile.go"
+	image="$(sed -n 's/^NODE_IMAGE="${NODE_IMAGE:-\(.*\)}"$/\1/p' "$script")"
+	package="$(sed -n "s/^COREPACK_PACKAGE='\(.*\)'$/\1/p" "$script")"
+	lock="$(sed -n "s/^COREPACK_LOCK='\(.*\)'$/\1/p" "$script")"
+	[ -n "$image" ] && [ -n "$package" ] && [ -n "$lock" ]
+	grep -qF "\"$image\"" "$broker"
+	grep -qF "\`$package\`" "$broker"
+	grep -qF "\`$lock\`" "$broker"
+}
