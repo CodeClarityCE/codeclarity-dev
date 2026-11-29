@@ -1,68 +1,126 @@
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://github.com/CodeClarityCE/identity/blob/main/logo/vectorized/logo_name_white.svg">
-  <source media="(prefers-color-scheme: light)" srcset="https://github.com/CodeClarityCE/identity/blob/main/logo/vectorized/logo_name_black.svg">
-  <img alt="codeclarity-logo" src="https://github.com/CodeClarityCE/identity/blob/main/logo/vectorized/logo_name_black.svg">
-</picture>
-<br>
-<br>
+# CodeClarity Development Guide
 
-Secure your software empower your team.
-
-[![License](https://img.shields.io/github/license/codeclarityce/codeclarity-dev)](LICENSE.txt)
-[![Website](https://img.shields.io/badge/Website-Visit-blue)](https://www.codeclarity.io)
-
-CodeClarity is an open-source alternative to Snyk, Checkmarx, and Black Duck, offering fast source code analysis to identify dependencies, licenses, and vulnerabilities instantly.
-
-It runs fully on-premises, giving you full control over your code.
-
-Integrate CodeClarity into your CI/CD (e.g., GitHub Actions, Bash) to block vulnerable code automatically.
-
-Create custom analysis pipelines by linking plugins. Currently, there are three in-house plugins (SBOM builder, vulnerability finder, license finder) and one external (CodeQL), with more coming soon.
-
-<br>
-
-![CodeClarity! Secure your software empower your team!](https://github.com/CodeClarityCE/identity/blob/main/illustration/rasterized/demo_illu.png)
-
-<br>
-
-## Contributing to CodeClarity
-
-Thank you for your interest in contributing to CodeClarity! We welcome contributions from everyone. This document outlines how you can help and the rules you must follow.
+Thank you for your interest in CodeClarity! This guide covers everything you need to work on it: setting up the development stack, how the repositories fit together, and how to get a change merged. To install CodeClarity rather than develop it, see the [deployment guide](https://github.com/CodeClarityCE/deployment#readme). For what CodeClarity is, see the [README](README.md).
 
 <details open="open">
 <summary>Table of Contents</summary>
 
-- [Contributing to CodeClarity](#contributing-to-codeclarity)
-  - [How to Contribute](#how-to-contribute)
-  - [Code of Conduct](#code-of-conduct)
-  - [Repositories and Submodules](#repositories-and-submodules)
-  - [Development Setup](#development-setup)
-  - [First Run Without an NVD Key](#first-run-without-an-nvd-key)
-  - [Changes That Span Repositories](#changes-that-span-repositories)
-  - [Pull Request Process](#pull-request-process)
-  - [AGPL License Requirements](#agpl-license-requirements)
-  - [Reporting Issues](#reporting-issues)
-  - [Community \& Support](#community--support)
+- [Prerequisites](#prerequisites)
+- [Set Up the Development Stack](#set-up-the-development-stack)
+- [Knowledge Database](#knowledge-database)
+- [Make Commands](#make-commands)
+- [Working on Each Part](#working-on-each-part)
+- [Repositories and Submodules](#repositories-and-submodules)
+- [How to Contribute](#how-to-contribute)
+- [Changes That Span Repositories](#changes-that-span-repositories)
+- [Pull Request Process](#pull-request-process)
+- [Secret Scanning](#secret-scanning)
+- [Code of Conduct](#code-of-conduct)
+- [Reporting Issues](#reporting-issues)
+- [License](#license)
+- [Community and Support](#community-and-support)
 
 </details>
 
----
+## Prerequisites
 
-<br>
+You need only two tools on your machine:
 
-### How to Contribute
+- **git**: [install instructions](https://git-scm.com/downloads)
+- **Docker** with the Compose plugin: [Docker Desktop](https://docs.docker.com/get-started/get-docker/) on macOS and Windows (WSL2), or [Docker Engine](https://docs.docker.com/engine/install/) on Linux
 
-- Fork the repository and create your branch from `develop`. Every repository takes pull requests into `develop`; `main` only receives releases, so a PR opened against `main` will be retargeted.
-- Make your changes, following our code style and best practices.
-- Add or update tests as needed.
-- Ensure your code builds and passes all tests.
-- Submit a pull request with a clear description of your changes.
+Go, Node, pnpm and Postgres all run inside the containers. The `make` commands need `make`, which macOS (Xcode command line tools) and most Linux distributions already have.
 
-### Code of Conduct
+> [!NOTE]
+> **System requirements:**
+>
+> - At least 8 GB of RAM (16 GB recommended for full development)
+> - At least 10 GB of free disk space
+> - macOS, Linux, or Windows with WSL2 (run the commands inside your WSL2 distribution)
 
-Be respectful and inclusive. Harassment or discrimination of any kind will not be tolerated.
+## Set Up the Development Stack
 
-### Repositories and Submodules
+```bash
+git clone --recursive https://github.com/CodeClarityCE/codeclarity-dev.git
+cd codeclarity-dev
+make hooks
+make up
+```
+
+`make hooks` points the git hooks of this repository and every submodule at `.githooks/` (see [Secret Scanning](#secret-scanning)). The first `make up` builds the images and runs the setup jobs before the app starts:
+
+1. Creates the databases and their roles
+2. Restores the knowledge database (vulnerability data) from the knowledge dump image, when it is empty
+3. Runs the migrations of every database
+4. Creates the `_test` databases for the API tests, the default developer account and the global Default Analyzer
+
+Every job finds its work done on later runs, so `make up` is always safe to run again and never asks a question. If a job fails, the app services stay stopped and `make logs SERVICE=<job>` shows why.
+
+Once it is up, open <https://localhost> and log in with the development account. You may need to accept the self-signed certificate generated by Caddy.
+
+- **Email**: `john.doe@codeclarity.io`
+- **Password**: `ThisIs4Str0ngP4ssW0rd?`
+
+`make up` creates this account in the development stack only. A production instance has no account until its operator creates the first user.
+
+Then run the Default Analyzer on a project to see the whole flow work.
+
+## Knowledge Database
+
+You do not need an NVD API key, or any account, to run the stack and an analysis. The restored dump already holds every knowledge source (NVD, GCVE, OSV, KEV and the rest), so results are complete up to the dump's date. To add the OSV advisories published since then, which needs no key:
+
+```bash
+make knowledge-update-osv
+```
+
+A full update of every source (`make knowledge-update`) takes hours and needs an NVD API key. You only need it when you work on the knowledge sources themselves:
+
+1. Apply for a free key from the [National Vulnerability Database](https://nvd.nist.gov/developers/request-an-api-key).
+2. Copy `.cloud/env/.env.secrets.example` to `.cloud/env/.env.secrets` (gitignored) and set `NVD_API_KEY=your-api-key-here`.
+3. Run `make knowledge-update`.
+
+Both updates run inside the running stack, so they need `make up` first. See [docs/knowledge-dump.md](docs/knowledge-dump.md).
+
+## Make Commands
+
+`make help` lists them all. The ones you will use most:
+
+```bash
+make up                       # Set up and start the stack (SERVICE=name for one service)
+make down                     # Stop the stack, keeping its data
+make logs                     # Show container logs (SERVICE=name for one service)
+make build                    # Build the Docker images
+make pull                     # Pull the latest Docker images
+make migrate                  # Apply new migrations (make migrate-<db> for one database)
+make hooks                    # Point the git hooks of every repository at .githooks
+make reset CONFIRM=reset      # Delete all data of the dev stack, then set it up again
+
+make knowledge-update-osv     # Update only the OSV advisories (no key needed)
+make knowledge-update         # Update every knowledge source (needs an NVD API key)
+make dump-knowledge           # Dump knowledge + config with a manifest, after the completeness gate
+make restore-database         # Restore a local dump set from deployment/dump into empty databases
+
+make build-prod               # Build the production images
+make up-prod                  # Start in production mode
+make down-prod                # Stop production mode
+```
+
+`make reset` refuses to run without `CONFIRM=reset` on the command line.
+
+## Working on Each Part
+
+Every part reloads on save inside its container: there is no need to restart containers or run a dev server yourself.
+
+| Part     | Directory           | Stack                           | Reloads with   | Tests                                                   |
+| -------- | ------------------- | ------------------------------- | -------------- | ------------------------------------------------------- |
+| Frontend | `frontend/`         | Vue 3, TypeScript, Tailwind CSS | Vite           | `pnpm test:unit` (Vitest), `pnpm test:e2e` (Playwright) |
+| API      | `api/`              | NestJS, TypeScript, TypeORM     | `nest --watch` | `pnpm test` (Jest), `pnpm test:e2e`                     |
+| Services | `backend/services/` | Go, Bun ORM                     | Air            | `go test ./...` in the service                          |
+| Plugins  | `backend/plugins/`  | Go                              | Air            | `go test ./...` in the plugin                           |
+
+The API's Swagger UI is at <https://localhost/api/api_doc>. To write a new analysis plugin, start from an existing one: [`backend/plugins/license-finder`](https://github.com/CodeClarityCE/plugin-sca-license) is a compact example of a plugin that reads the SBOM and writes its own results. [docs/architecture.md](docs/architecture.md) explains how a plugin is called, and [GLOSSARY.md](GLOSSARY.md) the words the code uses.
+
+## Repositories and Submodules
 
 This repository (`codeclarity-dev`, the umbrella) holds the dev stack, the docs, the ADRs and the cross-repo CI. The code lives in other repositories, checked out here as git submodules:
 
@@ -71,42 +129,28 @@ This repository (`codeclarity-dev`, the umbrella) holds the dev stack, the docs,
 | `api`                 | `CodeClarityCE/api`            | NestJS API, and the migrations of every database                               |
 | `frontend`            | `CodeClarityCE/frontend`       | Vue web app                                                                    |
 | `deployment`          | `CodeClarityCE/deployment`     | Production Compose file and the operator guide                                 |
-| `backend`             | `CodeClarityCE/backend`        | Holds the Go repositories below as its own submodules                          |
+| `backend`             | `CodeClarityCE/backend`        | The `codeclarity` CLI, and the Go repositories below as its own submodules     |
 | `backend/services/*`  | `CodeClarityCE/service-<name>` | Dispatcher, downloader, knowledge and other services                           |
 | `backend/plugins/*`   | `CodeClarityCE/plugin-<name>`  | Analysis plugins (SBOM builders, vulnerability finder, licence finder, CodeQL) |
 | `backend/utilities/*` | `CodeClarityCE/utility-<name>` | Shared Go libraries                                                            |
 
-Each submodule is a full repository with its own issues, CI, releases and history (`docs/adr/0020-keep-submodules-and-test-same-named-branches-together.md`). A few things follow from that:
+Each submodule is a full repository with its own issues, CI, releases and history ([ADR 0020](docs/adr/0020-keep-submodules-and-test-same-named-branches-together.md)). A few things follow from that:
 
 - Clone with `git clone --recursive`, or run `git submodule update --init --recursive` in an existing clone.
 - The umbrella records one commit of each submodule (its pointer). `git submodule update` checks out those commits, detached; run `git switch develop` (or your branch) inside a submodule before you commit there.
 - Commit and push inside the submodule, then open the PR in that submodule's repository. The umbrella only changes when its own files change, or when maintainers move the pointers.
 - A change to one area goes to that area's repository; work that spans repositories is tracked in `CodeClarityCE/codeclarity-dev`.
-- How the parts fit together: [docs/architecture.md](./docs/architecture.md).
+- How the parts fit together: [docs/architecture.md](docs/architecture.md). Why they are built that way: the [decision records](docs/adr/README.md).
 
-### Development Setup
+## How to Contribute
 
-- Setup instruction can be found in the [README](./README.md).
-- Run `make hooks` once after cloning. It points the git hooks of this repo and every submodule at `.githooks/`, whose pre-commit scans your staged changes for secrets with gitleaks. It needs either the `gitleaks` binary on your PATH (the devcontainer has it) or Docker, which runs the same pinned image as CI. With neither, the commit is refused; `git commit --no-verify` skips the scan, but CI still runs it on your PR.
-- Tests that need a token-shaped value should use one like `glpat-test-token`, or build it at run time (a prefix joined to repeated characters), since `glpat-` followed by 20 x's is flagged by the scan and rejected by GitHub push protection.
-- If the scan flags a dev key or test fixture on purpose, add its fingerprint (printed by the scan) to that repo's `.gitleaksignore`, under a `#` line saying why. If it might be a real secret, rotate it and tell the maintainers instead.
-- Ensure you can build and run the project locally before submitting changes.
+- Fork the repository you change (most code lives in a submodule, such as `api` or `frontend`) and create your branch from `develop`: `git switch develop && git switch -c feature/your-feature-name`. Every repository takes pull requests into `develop`; `main` only receives releases, so a PR opened against `main` will be retargeted.
+- Make your changes, following the code style of the part you change (ESLint and Prettier for TypeScript, `gofmt` for Go).
+- Add or update tests for new features and bug fixes.
+- Make sure your code builds and passes all tests.
+- Submit a pull request with a clear description of your changes and their impact.
 
-### First Run Without an NVD Key
-
-You do not need an NVD API key, or any account, to run the stack and an analysis:
-
-```bash
-git clone --recursive https://github.com/CodeClarityCE/codeclarity-dev.git
-cd codeclarity-dev
-make hooks
-make up                    # restores the knowledge database from the knowledge dump image
-make knowledge-update-osv  # brings the OSV advisories up to date, no key needed
-```
-
-Then log in at <https://localhost:443> with the dev account from the [README](./README.md#default-development-credentials) and run the Default Analyzer on a project. The restored dump already holds every knowledge source (NVD, GCVE, OSV, KEV and the rest), so results are complete up to the dump's date; `make knowledge-update-osv` adds the OSV advisories published since the dump was made. A full `make knowledge-update` (every source, a few hours) needs an NVD API key and is only worth it when you work on the knowledge sources themselves; see [docs/knowledge-dump.md](./docs/knowledge-dump.md).
-
-### Changes That Span Repositories
+## Changes That Span Repositories
 
 When one change needs edits in more than one repository, use **the same branch name in every repository you touch**, and open a PR in each one, including one in this umbrella. Umbrella CI then tests them as one unit: on an umbrella PR it checks out your branch in each submodule that has a branch of that name, and `develop` in the others, before it builds the stack and runs the real-stack journeys and the results gate (`scripts/same-named-branches.sh`, ADR 0020). The branch name is the only link between the PRs.
 
@@ -148,47 +192,37 @@ Things to know:
 - If no submodule has a branch of that name, CI tests the submodules at their pointers, as for any umbrella PR.
 - Merge order is the dependency order: libraries in `backend/utilities` first, then the repositories that use them. `scripts/release-all.sh` releases them in that order.
 
-### Pull Request Process
+## Pull Request Process
 
 - Clearly describe the problem and solution in your PR.
 - Reference related issues if applicable.
 - If your contribution changes existing behavior, update the documentation.
-- If the `results gate` check fails, your change moved what users see: a vulnerability, SBOM entry or licence of a fixture project appeared or disappeared, and the job log lists each one. If that is intended, download the failed job's `results-gate-run` artifact, run `sh scripts/results-gate/gate.sh update <that folder>` and commit `scripts/results-gate/expected/` in the same PR, so the reviewer sees the change in findings. See [scripts/results-gate/README.md](./scripts/results-gate/README.md).
+- If the `results gate` check fails, your change moved what users see: a vulnerability, SBOM entry or licence of a fixture project appeared or disappeared, and the job log lists each one. If that is intended, download the failed job's `results-gate-run` artifact, run `sh scripts/results-gate/gate.sh update <that folder>` and commit `scripts/results-gate/expected/` in the same PR, so the reviewer sees the change in findings. See [scripts/results-gate/README.md](scripts/results-gate/README.md).
 - All code must be reviewed before merging.
 
-### AGPL License Requirements
+## Secret Scanning
 
-This project is licensed under the GNU Affero General Public License v3.0 (AGPL-3.0).
+- `make hooks` points the git hooks of this repository and every submodule at `.githooks/`, whose pre-commit scans your staged changes for secrets with gitleaks. It needs either the `gitleaks` binary on your PATH (the devcontainer has it) or Docker, which runs the same pinned image as CI. With neither, the commit is refused; `git commit --no-verify` skips the scan, but CI still runs it on your PR.
+- Tests that need a token-shaped value should use one like `glpat-test-token`, or build it at run time (a prefix joined to repeated characters), since `glpat-` followed by 20 x's is flagged by the scan and rejected by GitHub push protection.
+- If the scan flags a dev key or test fixture on purpose, add its fingerprint (printed by the scan) to that repo's `.gitleaksignore`, under a `#` line saying why. If it might be a real secret, rotate it and tell the maintainers instead.
 
-By contributing, you agree that:
+## Code of Conduct
 
-- All contributions will be licensed under AGPL-3.0[1].
-- You must include prominent notices in your code stating:
-  - That you have modified the code and the date of modification[1].
-  - That your changes are released under AGPL-3.0[1].
-- If your contribution includes interactive user interfaces, they must display appropriate legal notices as required by the AGPL[1].
-- You grant a non-exclusive, worldwide, royalty-free patent license for your contributions as described in section 11 of the AGPL[1].
+Everyone taking part in CodeClarity follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 
-For more, see [LICENSE](./LICENSE).
-
-### Reporting Issues
+## Reporting Issues
 
 - Search existing issues before opening a new one.
-- Provide detailed steps to reproduce the problem.
-- Include logs, screenshots, or other helpful information.
+- Use the [issue templates](https://github.com/CodeClarityCE/codeclarity-dev/issues/new/choose): a bug report asks for the support bundle, which holds what we need to reproduce it.
+- Provide detailed steps to reproduce the problem, and the behavior you expected.
+- Report security vulnerabilities privately, as the [security policy](https://github.com/CodeClarityCE/codeclarity-dev/security/policy) explains, never in a public issue.
 
-### Community & Support
+## License
+
+CodeClarity is licensed under the [GNU Affero General Public License v3.0 or later](LICENSE.txt) (AGPL-3.0-or-later). By contributing, you agree that your contributions are licensed under the same terms. You keep the copyright of your contributions.
+
+## Community and Support
 
 - [Join our Discord server](https://discord.gg/5m6qrxrVzc)
 
----
-
 Thank you for helping make CodeClarity better!
-
----
-
-**References:**
-
-- [1] [AGPL-3.0 License Full Text](https://www.gnu.org/licenses/agpl-3.0.html)
-
----

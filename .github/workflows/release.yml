@@ -46,7 +46,7 @@ jobs:
           DRY_RUN: ${{ inputs.dry-run }}
         run: |
           set -euo pipefail
-          [[ "$DRY_RUN" == true || "$CI_RELEASE" == true ]] || { echo "::error::CI_RELEASE is not true (see docs/ci-release-test.md)"; exit 1; }
+          [[ "$DRY_RUN" == true || "$CI_RELEASE" == true ]] || { echo "::error::CI_RELEASE is not true (see docs/maintainers/ci-release-test.md)"; exit 1; }
           # The version goes into refs and file names, so only allow a plain tag.
           [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-z]+)?$ ]] || { echo "::error::Unexpected version format: $VERSION"; exit 1; }
           found=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$VERSION" --jq "map(select(.ref == \"refs/tags/$VERSION\")) | length")

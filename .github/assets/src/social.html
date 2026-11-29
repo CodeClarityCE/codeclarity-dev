@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>CodeClarity social preview</title>
+    <!-- Source of the GitHub social preview (1280x640). render.cjs writes social-preview.png. -->
+    <style>
+      @font-face { font-family: Lato; font-weight: 400; src: url(fonts/lato-400.woff2) format("woff2"); }
+      @font-face { font-family: Lato; font-weight: 900; src: url(fonts/lato-900.woff2) format("woff2"); }
+      * { box-sizing: border-box; margin: 0; }
+      body { width: 1280px; height: 640px; font-family: Lato, sans-serif; color: #f1f3f5; overflow: hidden;
+        background: radial-gradient(800px 500px at 0% 0%, rgb(29 206 121 / 0.22), transparent 70%), #0b0c0d; }
+      .text { position: absolute; left: 72px; top: 92px; width: 560px; }
+      .logo { height: 64px; }
+      h1 { font-size: 54px; font-weight: 900; line-height: 1.08; margin-top: 56px; letter-spacing: -0.015em; }
+      h1 span { color: #1dce79; }
+      p { font-size: 25px; color: #a3aab1; margin-top: 24px; line-height: 1.4; }
+      .shot { position: absolute; left: 680px; top: 70px; width: 1000px; border-radius: 22px; overflow: hidden;
+        border: 1px solid #2a2d31; box-shadow: 0 30px 80px rgb(0 0 0 / 0.5); }
+      .shot img { display: block; width: 100%; }
+    </style>
+  </head>
+  <body>
+    <div class="text">
+      <img class="logo" src="logo_name_white.svg" alt="" />
+      <h1>Open-source, <span style="color:inherit;white-space:nowrap">self-hosted</span> <span>software composition analysis</span></h1>
+      <p>SBOM, vulnerabilities and license compliance. Your code stays on your servers.</p>
+    </div>
+    <div class="shot"><img src="../overview-dark.png" alt="" /></div>
+  </body>
+</html>
