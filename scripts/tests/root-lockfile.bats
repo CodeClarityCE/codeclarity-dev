@@ -162,6 +162,7 @@ CLIENT
 @test "the broker pins the same Node image and corepack as this script" {
 	script="$BATS_TEST_DIRNAME/../root-lockfile.sh"
 	broker="$BATS_TEST_DIRNAME/../../.devcontainer/broker/lockfile.go"
+	# shellcheck disable=SC2016 # the sed pattern matches the script's literal ${NODE_IMAGE:-...}
 	image="$(sed -n 's/^NODE_IMAGE="${NODE_IMAGE:-\(.*\)}"$/\1/p' "$script")"
 	package="$(sed -n "s/^COREPACK_PACKAGE='\(.*\)'$/\1/p" "$script")"
 	lock="$(sed -n "s/^COREPACK_LOCK='\(.*\)'$/\1/p" "$script")"
