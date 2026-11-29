@@ -15,7 +15,10 @@ async function cardBox(page, text, minW = 300) {
     .evaluate((el, minW) => {
       for (let n = el; n && n !== document.body; n = n.parentElement) {
         const r = n.getBoundingClientRect();
-        if (parseFloat(getComputedStyle(n).borderTopWidth) > 0 && r.width >= minW)
+        if (
+          parseFloat(getComputedStyle(n).borderTopWidth) > 0 &&
+          r.width >= minW
+        )
           return { x: r.x, y: r.y + scrollY, width: r.width, height: r.height };
       }
       return null;
@@ -26,15 +29,32 @@ async function cardBox(page, text, minW = 300) {
 
 async function shot(page, name, theme, box, maxH = Infinity) {
   const pad = 12;
-  const clip = { x: box.x - pad, y: box.y - pad, width: box.width + 2 * pad, height: Math.min(box.height + 2 * pad, maxH) };
-  await page.screenshot({ path: path.join(shots, `${name}-${theme}.png`), clip, fullPage: true });
+  const clip = {
+    x: box.x - pad,
+    y: box.y - pad,
+    width: box.width + 2 * pad,
+    height: Math.min(box.height + 2 * pad, maxH),
+  };
+  await page.screenshot({
+    path: path.join(shots, `${name}-${theme}.png`),
+    clip,
+    fullPage: true,
+  });
 }
 
 async function open(browser, theme, width) {
-  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width, height: 1000 }, deviceScaleFactor: 2, colorScheme: theme });
+  const ctx = await browser.newContext({
+    ignoreHTTPSErrors: true,
+    viewport: { width, height: 1000 },
+    deviceScaleFactor: 2,
+    colorScheme: theme,
+  });
   const page = await ctx.newPage();
   await page.goto(base + "/login");
-  await page.fill("input[type=email], input[name=email]", "john.doe@codeclarity.io");
+  await page.fill(
+    "input[type=email], input[name=email]",
+    "john.doe@codeclarity.io",
+  );
   await page.fill("input[type=password]", "ThisIs4Str0ngP4ssW0rd?");
   await page.keyboard.press("Enter");
   await page.waitForURL((u) => !u.pathname.startsWith("/login"));
@@ -44,7 +64,10 @@ async function open(browser, theme, width) {
 // Waits for the page, then hides the dev-only Vue devtools button.
 async function settle(page) {
   await page.waitForTimeout(4000);
-  await page.addStyleTag({ content: '#vue-devtools-anchor, [id^="__vue-devtools"] { display: none !important; }' });
+  await page.addStyleTag({
+    content:
+      '#vue-devtools-anchor, [id^="__vue-devtools"] { display: none !important; }',
+  });
 }
 
 (async () => {
@@ -56,17 +79,33 @@ async function settle(page) {
     await settle(page);
     await page.getByRole("tab", { name: "Vulnerabilities" }).click();
     await settle(page);
-    const cards = page.locator("text=/^CVE-\\d+-\\d+$/").filter({ visible: true });
+    const cards = page
+      .locator("text=/^CVE-\\d+-\\d+$/")
+      .filter({ visible: true });
     const first = await cardBox(page, await cards.nth(0).innerText(), 600);
     const third = await cardBox(page, await cards.nth(2).innerText(), 600);
-    await shot(page, "findings", theme, { ...first, height: third.y + third.height - first.y });
+    await shot(page, "findings", theme, {
+      ...first,
+      height: third.y + third.height - first.y,
+    });
     await page.getByRole("tab", { name: "Licenses" }).click();
     await settle(page);
     const pv = await cardBox(page, "Policy violations", 150);
-    await shot(page, "licenses", theme, { x: 288, y: pv.y, width: pv.x + pv.width - 288, height: 560 });
+    await shot(page, "licenses", theme, {
+      x: 288,
+      y: pv.y,
+      width: pv.x + pv.width - 288,
+      height: 560,
+    });
     await page.goto(base + "/");
     await settle(page);
-    await shot(page, "tickets", theme, await cardBox(page, "Track vulnerability remediation progress"), 300);
+    await shot(
+      page,
+      "tickets",
+      theme,
+      await cardBox(page, "Track vulnerability remediation progress"),
+      300,
+    );
     await page.context().close();
 
     // Narrow window, so the SBOM and Fix next text reads at tile size.
@@ -75,7 +114,12 @@ async function settle(page) {
     await settle(page);
     const deps = await cardBox(page, "Dependencies", 150);
     const health = await cardBox(page, "Health factors");
-    await shot(page, "sbom", theme, { x: deps.x, y: deps.y, width: health.x + health.width - deps.x, height: health.y + health.height - deps.y });
+    await shot(page, "sbom", theme, {
+      x: deps.x,
+      y: deps.y,
+      width: health.x + health.width - deps.x,
+      height: health.y + health.height - deps.y,
+    });
     await page.goto(base + "/");
     await settle(page);
     await shot(page, "fixnext", theme, await cardBox(page, "Fix next"), 620);
