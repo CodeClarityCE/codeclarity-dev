@@ -10,6 +10,8 @@ setup_fake_root() {
 	export GH_STUB_LOG="$BATS_TEST_TMPDIR/gh.log"
 	export GH_STUB_RULES="$BATS_TEST_TMPDIR/gh-rules.bash"
 	PATH="$BATS_TEST_DIRNAME/stubs:$PATH"
+	# No devcontainer broker, even when the tests run in the devcontainer.
+	export CODECLARITY_BROKER_SOCKET="$BATS_TEST_TMPDIR/no-broker.sock"
 
 	export GIT_CONFIG_NOSYSTEM=1
 	export GIT_CONFIG_GLOBAL="$BATS_TEST_TMPDIR/gitconfig"

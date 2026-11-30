@@ -424,12 +424,23 @@ last_commit_files() {
 
 @test "a run without docker stops in preflight before any repo" {
 	rm "$BATS_TEST_TMPDIR/bin/docker"
+	# shellcheck disable=SC2030,SC2031 # each test runs in its own subshell, so PATH is meant to stay local
 	PATH="$(tr ':' '\n' <<<"$PATH" | while read -r d; do [[ -x "$d/docker" ]] || printf '%s:' "$d"; done)"
 	cd "$ROOT_DIR"
 	run bash scripts/release-all.sh --yes
 	[ "$status" -ne 0 ]
 	[[ "$output" == *"docker is not installed"* ]]
 	[ ! -s "$GH_STUB_LOG" ] || ! grep -q ' pr ' "$GH_STUB_LOG"
+}
+
+@test "a run without docker but with the devcontainer broker gets past the docker check" {
+	rm "$BATS_TEST_TMPDIR/bin/docker"
+	# shellcheck disable=SC2030,SC2031 # each test runs in its own subshell, so PATH is meant to stay local
+	PATH="$(tr ':' '\n' <<<"$PATH" | while read -r d; do [[ -x "$d/docker" ]] || printf '%s:' "$d"; done)"
+	touch "$CODECLARITY_BROKER_SOCKET"
+	cd "$ROOT_DIR"
+	run bash scripts/release-all.sh --yes
+	[[ "$output" != *"docker is not installed"* ]]
 }
 
 @test "a releasing caller with CI_RELEASE off stops the whole run before any PR" {

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Checks or regenerates the root pnpm-lock.yaml for the workspace packages' package.json (api and
-# frontend), with the pnpm root package.json pins, in the pinned Node image. Needs only Docker.
+# frontend), with the pnpm root package.json pins, in the pinned Node image. Needs Docker, or in the
+# devcontainer the broker, whose root-lockfile command runs the same image.
 # Usage: scripts/root-lockfile.sh check    # fail when pnpm-lock.yaml is out of date; writes nothing
 #        scripts/root-lockfile.sh update   # rewrite pnpm-lock.yaml in place
 set -euo pipefail
@@ -9,11 +10,12 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # Keep in sync with NODE_IMAGE in .github/workflows/ci.yml and the api and frontend toolchain target.
 NODE_IMAGE="${NODE_IMAGE:-node:26.10.0-alpine@sha256:0b36e8c136b94cd4fcf02188228e76c31ad5872eef3fec8cbd2eee500cfd9e80}"
 # The toolchain target's corepack (keep in sync with the Dockerfiles), for npm ci, which checks its sha512.
+# The broker pins the same image and corepack (.devcontainer/broker/lockfile.go); root-lockfile.bats keeps them equal.
 COREPACK_PACKAGE='{"private":true,"dependencies":{"corepack":"0.36.0"}}'
 COREPACK_LOCK='{"lockfileVersion":3,"requires":true,"packages":{"":{"dependencies":{"corepack":"0.36.0"}},"node_modules/corepack":{"version":"0.36.0","resolved":"https://registry.npmjs.org/corepack/-/corepack-0.36.0.tgz","integrity":"sha512-SiiJsBhZqdBiPHTEl6OT3sASrRrKIcYTQMsVGXx6EE/gM8WFMwYjeIX8Tt8RiU4Iv2J6LbT8KpGfCOsBpRWB/w==","bin":{"corepack":"dist/corepack.js","pnpm":"dist/pnpm.js","pnpx":"dist/pnpx.js","yarn":"dist/yarn.js","yarnpkg":"dist/yarnpkg.js"}}}}'
 
 usage() {
-	sed -n '2,5p' "$0" | sed 's/^# \{0,1\}//'
+	sed -n '2,6p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 die() {
@@ -60,6 +62,33 @@ run_pnpm() {
 		'
 }
 
+# The devcontainer broker's socket and client; the tests point them elsewhere.
+BROKER_SOCKET="${CODECLARITY_BROKER_SOCKET:-/run/codeclarity-broker/broker.sock}"
+BROKER_CLIENT="${CODECLARITY_BROKER_CLIENT:-$ROOT/.devcontainer/broker-client.sh}"
+
+# Exit status of run_broker when the regenerated lockfile differs from pnpm-lock.yaml.
+STALE=3
+
+# Gets the regenerated lockfile from the broker. update writes it; check compares it with pnpm-lock.yaml.
+run_broker() {
+	local mode="$1" lock status=0
+	lock="$(mktemp)"
+	sh "$BROKER_CLIENT" root-lockfile >"$lock" || status=$?
+	if ((status != 0)); then
+		cat "$lock"
+		rm -f "$lock"
+		return "$status"
+	fi
+	if [[ "$mode" == update ]]; then
+		cat "$lock" >"$ROOT/pnpm-lock.yaml"
+	elif ! cmp -s "$lock" "$ROOT/pnpm-lock.yaml"; then
+		diff -u "$ROOT/pnpm-lock.yaml" "$lock" | head -n 60 || true
+		status=$STALE
+	fi
+	rm -f "$lock"
+	return "$status"
+}
+
 main() {
 	local mode="${1:-}" status=0
 	case "$mode" in
@@ -73,17 +102,21 @@ main() {
 		exit 2
 		;;
 	esac
-	command -v docker >/dev/null || die "docker is not installed"
+	local run=run_pnpm
+	if ! command -v docker >/dev/null; then
+		[[ -e "$BROKER_SOCKET" ]] || die "docker is not installed, and there is no devcontainer broker at $BROKER_SOCKET"
+		run=run_broker
+	fi
 	# Global, so the EXIT trap still sees it after main returns.
 	out="$(mktemp)"
 	trap 'rm -f "$out"' EXIT
-	run_pnpm "$mode" 2>&1 | tee "$out" || status=$?
+	"$run" "$mode" 2>&1 | tee "$out" || status=$?
 	((status == 0)) && return 0
 
 	if grep -q minimumReleaseAge "$out"; then
 		die "pnpm refused a version published less than minimumReleaseAge (pnpm-workspace.yaml) ago. Wait until it is old enough, then run scripts/root-lockfile.sh update again."
 	fi
-	if [[ "$mode" == check ]] && grep -qE 'ERR_PNPM_(OUTDATED_LOCKFILE|LOCKFILE_CONFIG_MISMATCH)' "$out"; then
+	if [[ "$mode" == check ]] && { [[ "$run" == run_broker ]] && ((status == STALE)) || grep -qE 'ERR_PNPM_(OUTDATED_LOCKFILE|LOCKFILE_CONFIG_MISMATCH)' "$out"; }; then
 		[[ "${GITHUB_ACTIONS:-}" == true ]] &&
 			echo "::error file=pnpm-lock.yaml::The root pnpm-lock.yaml is out of date with the workspace package.json files. Run scripts/root-lockfile.sh update and commit pnpm-lock.yaml."
 		die "the root pnpm-lock.yaml is out of date with the workspace package.json files (pnpm names the importer and specifiers above). Run scripts/root-lockfile.sh update and commit pnpm-lock.yaml."
