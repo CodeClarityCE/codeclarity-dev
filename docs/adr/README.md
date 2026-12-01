@@ -29,3 +29,5 @@ Each record states one decision, the context that led to it, the options conside
 | [0023](0023-sbom-dependents-wait-for-the-package-import.md)                                | Plugins that depend on an SBOM wait for its recorded package import                                 |
 | [0024](0024-vuln-finder-reads-version-data-as-the-source-spec-says.md)                     | The vulnerability finder reads version data as each source's own spec says                          |
 | [0025](0025-web-sign-ins-live-in-httponly-cookies.md)                                      | Web sign-ins live in HttpOnly cookies, and only Organization tokens are bearers                     |
+| [0026](0026-update-work-is-tracked-with-holds-not-tickets.md)                              | Update work is tracked with holds, not tickets                                                      |
+| [0027](0027-top-level-package-versions-refresh-daily-apart-from-analyses.md)               | Top-level package versions refresh daily, apart from analyses                                       |
