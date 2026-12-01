@@ -16,7 +16,11 @@ onto a small server-side connection set, so replica count no longer drives `max_
   follower `cc_follower`, the other Go services `cc_service`, the plugins `cc_plugin`, the knowledge service
   `cc_knowledge` and the exporters `cc_exporter`; dev runs everything as `postgres` except the follower,
   which is `cc_follower` there too. `cc_follower` alone may write knowledge `package` and `version` (the
-  metadata licence and outdated results come from) and may update only an analysis's `status` and `config`.
+  metadata licence and outdated results come from) and may update only an analysis's `status`, `config` and
+  `failure_reason`. In `codeclarity` it reads only those analysis columns plus what the daily refresh needs to
+  find each project's current analysis and its SBOM results: analysis `projectId`, `branch`, `created_on` and
+  the two `vulnerability_instances_*` columns, project `id` and `default_branch`, and result `analysisId`,
+  `plugin` and `result`.
   The init script creates the roles; the migrate job applies `cc_follower`'s table grants on every run,
   creates the role on an install that predates it (from `PG_FOLLOWER_PASSWORD`, sent as a SCRAM secret),
   and fails rather than skip them. The password only applies when the role is created: changing
