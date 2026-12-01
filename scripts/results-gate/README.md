@@ -2,7 +2,7 @@
 
 The results gate (see `GLOSSARY.md` and [ADR 0021](../../docs/adr/0021-a-results-gate-is-the-correctness-test-for-analyzers.md)) analyses fixed fixture projects with the Default Analyzer on a real instance restored from the accuracy benchmark's pinned knowledge dump, reads the findings through the API, and compares them with the expected results in `expected/`. It compares every result type users see: vulnerability instances, SBOM entries and licences. Any finding that appeared or disappeared fails it, and the log lists each one.
 
-Its inputs are pinned: the fixtures, the knowledge dump, and the registry data the package follower would otherwise fetch live. The dump ships the `package` and `version` tables empty, and the licence finder, the vulnerability finder and the API read them, so before the analyses `run` loads the rows recorded in `registry/` for the fixtures' packages, dated now, which the follower skips as fresh. An upstream release therefore cannot change the gate's results ([#402](https://github.com/CodeClarityCE/codeclarity-dev/issues/402)).
+Its inputs are pinned: the fixtures, the knowledge dump, and the registry data the package follower would otherwise fetch live. The dump ships the `package` and `version` tables empty, and the licence finder, the vulnerability finder and the API read them, so before the analyses `run` loads the rows recorded in `registry/` for the fixtures' packages, marked fetched now (`package.fetched_at`), which the follower skips as fresh. An upstream release therefore cannot change the gate's results ([#402](https://github.com/CodeClarityCE/codeclarity-dev/issues/402)).
 
 Two guards make a live fetch fail the gate loudly:
 
@@ -56,7 +56,7 @@ sh scripts/results-gate/gate.sh record [DIR]      # rewrite registry/ from the s
 
 ## Files
 
-- `registry/<language>/<package>.json`: the recorded `package` row of each package the gate's analyses send the follower, with its `version` rows under `versions`, written by `record` with sorted keys. The load dates them now; ids and times are not recorded.
+- `registry/<language>/<package>.json`: the recorded `package` row of each package the gate's analyses send the follower, with its `version` rows under `versions`, written by `record` with sorted keys. The load marks them fetched now; ids and times are not recorded.
 - `docker-compose.yaml`: the gate's Compose file for CI, which leaves the follower no outbound network.
 - `inputs.txt`: the accuracy benchmark inputs (`scripts/benchmark/inputs.tsv`) the gate analyses, one name per line. Add one by appending its name and running `record`, then `update`; a new fixture first needs its folder, inputs line and ground truth in the benchmark (see `scripts/benchmark/README.md`).
 - `expected/<input>/<result type>.tsv`: the expected results of one input, written by `update`: a header, then one line per finding, sorted with `LC_ALL=C sort -u`.

@@ -1,8 +1,8 @@
 # Architecture overview
 
 How CodeClarity is put together, and how a request in the web app becomes an analysis. It is written for people
-reading the code for the first time; the agent docs in [`docs/agents/`](agents/) and the decisions in
-[`docs/adr/`](adr/) go deeper. Terms in **bold** are defined in [`GLOSSARY.md`](../GLOSSARY.md).
+reading the code for the first time; the decisions in [`docs/adr/`](adr/README.md) and the topic docs listed in
+[`docs/README.md`](README.md) go deeper. Terms in **bold** are defined in [`GLOSSARY.md`](../GLOSSARY.md).
 
 ## The parts
 
@@ -69,7 +69,7 @@ start a lost analysis again after a crash or restart.
 
 ## Running it
 
-- Development: `make up` in this repository starts every part with hot reload; see the [README](../README.md).
+- Development: `make up` in this repository starts every part with hot reload; see the [development guide](../CONTRIBUTING.md).
 - Production: one Compose file, released from [`deployment/`](../deployment/), sized for the **reference machine**
   (ADR 0012); its README has the support matrix.
 - Optional components, such as CodeQL and monitoring, are off until an operator turns on their Compose profile.

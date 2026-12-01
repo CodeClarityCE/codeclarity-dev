@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>CodeClarity feature overview</title>
+    <!-- Source of the README overview image. render.cjs opens it with ?theme=light|dark. -->
+    <style>
+      @font-face {
+        font-family: Lato;
+        font-weight: 400;
+        src: url(fonts/lato-400.woff2) format("woff2");
+      }
+      @font-face {
+        font-family: Lato;
+        font-weight: 700;
+        src: url(fonts/lato-700.woff2) format("woff2");
+      }
+      @font-face {
+        font-family: Lato;
+        font-weight: 900;
+        src: url(fonts/lato-900.woff2) format("woff2");
+      }
+      :root {
+        --brand: #1dce79;
+        --canvas: #f3f6f4;
+        --tile: #ffffff;
+        --border: #dee2e6;
+        --fg: #111111;
+        --muted: #5c636a;
+        --chip: #d2f5e4;
+        --chip-fg: #0c5230;
+        --shot-border: #e9ecef;
+      }
+      .dark {
+        --canvas: #0b0c0d;
+        --tile: #141517;
+        --border: #2a2d31;
+        --fg: #f1f3f5;
+        --muted: #a3aab1;
+        --chip: #0a4a2b;
+        --chip-fg: #d2f5e4;
+        --shot-border: #24272b;
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+      }
+      body {
+        font-family: Lato, sans-serif;
+        background: var(--canvas);
+        color: var(--fg);
+        width: 1600px;
+      }
+      .canvas {
+        padding: 36px;
+        background:
+          radial-gradient(
+            900px 420px at 0% 0%,
+            color-mix(in srgb, var(--brand) 14%, transparent),
+            transparent 70%
+          ),
+          radial-gradient(
+            700px 380px at 100% 100%,
+            color-mix(in srgb, var(--brand) 10%, transparent),
+            transparent 70%
+          ),
+          var(--canvas);
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(12, 1fr);
+        gap: 18px;
+      }
+      .tile {
+        background: var(--tile);
+        border: 1px solid var(--border);
+        border-radius: 18px;
+        padding: 20px 20px 0;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        box-shadow:
+          0 1px 2px rgb(0 0 0 / 0.04),
+          0 8px 24px rgb(0 0 0 / 0.04);
+      }
+      .head {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 14px;
+      }
+      .icon {
+        flex: none;
+        width: 38px;
+        height: 38px;
+        border-radius: 10px;
+        background: var(--chip);
+        color: var(--chip-fg);
+        display: grid;
+        place-items: center;
+      }
+      .icon svg {
+        width: 21px;
+        height: 21px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      h2 {
+        font-size: 21px;
+        font-weight: 900;
+        letter-spacing: -0.01em;
+      }
+      .sub {
+        font-size: 14.5px;
+        color: var(--muted);
+        margin-top: 2px;
+      }
+      .shot {
+        flex: 1;
+        min-height: 0;
+        border: 1px solid var(--shot-border);
+        border-bottom: 0;
+        border-radius: 12px 12px 0 0;
+        overflow: hidden;
+      }
+      .shot img {
+        width: 100%;
+        display: block;
+      }
+      .small {
+        padding: 18px 18px;
+      }
+      .small .head {
+        margin: 0;
+        align-items: flex-start;
+      }
+      .small h2 {
+        font-size: 17px;
+      }
+      .small .sub {
+        font-size: 13.5px;
+        line-height: 1.35;
+      }
+      .a {
+        grid-column: span 7;
+        height: 430px;
+      }
+      .b {
+        grid-column: span 5;
+        height: 430px;
+      }
+      .c {
+        grid-column: span 4;
+        height: 330px;
+      }
+      .d {
+        grid-column: span 4;
+        height: 330px;
+      }
+      .e {
+        grid-column: span 4;
+        height: 330px;
+      }
+      .f {
+        grid-column: span 2;
+        height: 112px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="canvas">
+      <div class="grid" id="grid"></div>
+    </div>
+    <script>
+      // Only "dark" or "light", never the raw query value.
+      const theme =
+        new URLSearchParams(location.search).get("theme") === "dark"
+          ? "dark"
+          : "light";
+      if (theme === "dark") document.documentElement.classList.add("dark");
+      const tiles = [
+        {
+          cls: "a",
+          icon: "bug",
+          title: "Vulnerabilities",
+          sub: "NVD, OSV, GCVE and FriendsOfPHP, with CVSS, EPSS and CISA KEV",
+          shot: "findings",
+        },
+        {
+          cls: "b",
+          icon: "list-checks",
+          title: "Fix next",
+          sub: "Upgrades ranked by what they fix across every project",
+          shot: "fixnext",
+        },
+        {
+          cls: "c",
+          icon: "package",
+          title: "SBOM",
+          sub: "Full dependency inventory, CycloneDX 1.6 export",
+          shot: "sbom",
+        },
+        {
+          cls: "d",
+          icon: "scale",
+          title: "License compliance",
+          sub: "Every license, checked against your policy",
+          shot: "licenses",
+          zoom: 1.5,
+        },
+        {
+          cls: "e",
+          icon: "ticket",
+          title: "Remediation tickets",
+          sub: "Track each fix, sync to ClickUp",
+          shot: "tickets",
+        },
+        {
+          cls: "f small",
+          icon: "terminal",
+          title: "CI/CD CLI",
+          sub: "SARIF for code scanning, fail on severity",
+        },
+        {
+          cls: "f small",
+          icon: "git-branch",
+          title: "GitHub & GitLab",
+          sub: "Import repositories, self-hosted GitLab too",
+        },
+        {
+          cls: "f small",
+          icon: "workflow",
+          title: "Custom analyzers",
+          sub: "Chain plugins, run them on a schedule",
+        },
+        {
+          cls: "f small",
+          icon: "code",
+          title: "Code scanning",
+          sub: "CodeQL static analysis as a plugin",
+        },
+        {
+          cls: "f small",
+          icon: "shield-check",
+          title: "Policies",
+          sub: "Vulnerability and license rules per organization",
+        },
+        {
+          cls: "f small",
+          icon: "server",
+          title: "Self-hosted",
+          sub: "Your code stays on your servers, no telemetry",
+        },
+      ];
+      fetch("icons.json")
+        .then((r) => r.json())
+        .then((icons) => {
+          const grid = document.getElementById("grid");
+          for (const t of tiles) {
+            const el = document.createElement("section");
+            el.className = "tile " + t.cls;
+            el.innerHTML =
+              `<div class="head"><div class="icon"><svg viewBox="0 0 24 24">${icons[t.icon]}</svg></div>` +
+              `<div><h2>${t.title}</h2><p class="sub">${t.sub}</p></div></div>`;
+            if (t.shot) {
+              const shot = document.createElement("div");
+              shot.className = "shot";
+              const img = document.createElement("img");
+              img.src = `shots/${t.shot}-${theme}.png`;
+              img.alt = "";
+              img.style.width = `${(t.zoom || 1) * 100}%`;
+              shot.appendChild(img);
+              el.appendChild(shot);
+            }
+            grid.appendChild(el);
+          }
+          return Promise.all([...document.images].map((i) => i.decode()));
+        })
+        .then(() => document.fonts.ready)
+        .then(() => document.body.setAttribute("data-ready", "1"));
+    </script>
+  </body>
+</html>

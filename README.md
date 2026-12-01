@@ -1,302 +1,100 @@
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://github.com/CodeClarityCE/identity/blob/main/logo/vectorized/logo_name_white.svg">
-  <source media="(prefers-color-scheme: light)" srcset="https://github.com/CodeClarityCE/identity/blob/main/logo/vectorized/logo_name_black.svg">
-  <img alt="codeclarity-logo" src="https://github.com/CodeClarityCE/identity/blob/main/logo/vectorized/logo_name_black.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/CodeClarityCE/identity/main/logo/vectorized/logo_name_white.svg">
+  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/CodeClarityCE/identity/main/logo/vectorized/logo_name_black.svg">
+  <img alt="CodeClarity logo" src="https://raw.githubusercontent.com/CodeClarityCE/identity/main/logo/vectorized/logo_name_black.svg">
 </picture>
 
-# CodeClarity Development Guide
+# CodeClarity
 
 **Secure your software, empower your team.**
 
 [![License](https://img.shields.io/github/license/codeclarityce/codeclarity-dev)](LICENSE.txt)
 [![Website](https://img.shields.io/badge/Website-Visit-blue)](https://www.codeclarity.io)
 
-## 👋 Welcome Developers
+CodeClarity is an open-source, self-hosted **software composition analysis (SCA)** platform. It builds the SBOM of your projects, finds their vulnerable dependencies and checks their licenses, without your code ever leaving your servers: a self-hosted alternative to Snyk, Black Duck and Aikido.
 
-This repository contains the complete CodeClarity development environment. Whether you're contributing to the core platform, developing plugins, or customizing CodeClarity for your organization, this guide will get you up and running quickly.
+**[Install](#install)** · **[Documentation](https://doc.codeclarity.io)** · **[Website](https://www.codeclarity.io)** · **[Contributing](CONTRIBUTING.md)** · **[Security](https://github.com/CodeClarityCE/codeclarity-dev/security/policy)** · **[Discord](https://discord.gg/5m6qrxrVzc)**
 
-## 🚀 What is CodeClarity?
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/overview-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset=".github/assets/overview-light.png">
+  <img alt="CodeClarity features: vulnerabilities from NVD, OSV, GCVE and FriendsOfPHP with CVSS, EPSS and CISA KEV; Fix next upgrade ranking; SBOM with CycloneDX export; license compliance; remediation tickets; CI/CD CLI with SARIF; GitHub and GitLab import; custom analyzers; CodeQL code scanning; policies; self-hosted" src=".github/assets/overview-light.png">
+</picture>
 
-CodeClarity is a **powerful, open-source security analysis platform** that serves as an alternative to Snyk, Checkmarx, and Black Duck. It provides:
+## Features
 
-- **⚡ Fast source code analysis** - Identify dependencies, licenses, and vulnerabilities instantly
-- **🏠 Full on-premises control** - Your code never leaves your environment
-- **🔗 CI/CD integration** - Seamlessly integrates with GitHub Actions, Jenkins, and more
-- **🧩 Extensible plugin system** - Create custom analysis pipelines with modular plugins
-- **📊 Comprehensive reporting** - SBOM generation, vulnerability detection, license compliance
+- **SBOM**: a full inventory of direct and transitive dependencies, with outdated and deprecated packages flagged. Export it as CycloneDX 1.6, CSV, JSON or HTML.
+- **Vulnerability detection**: dependencies matched against NVD, OSV, GCVE and FriendsOfPHP advisories, scored with CVSS and prioritized with EPSS and the CISA Known Exploited Vulnerabilities catalog. A match that another source contradicts is hidden, not dropped, so you can still review it.
+- **Fix next**: the upgrades that fix the most, ranked across every project of the organization, so you know where to start.
+- **License compliance**: every license in your dependency tree, classified as permissive or copyleft and checked against your license policy.
+- **Remediation tickets**: turn a fix into a ticket, track it to done, and sync it to ClickUp.
+- **CI/CD integration**: the `codeclarity` CLI analyses a project from any pipeline, writes SARIF for GitHub code scanning, and fails the build at a severity you choose. See the [CLI guide](https://github.com/CodeClarityCE/backend#cli).
+- **GitHub and GitLab**: import repositories from GitHub, GitLab.com or your own GitLab instance, or upload a project.
+- **Custom analyzers**: chain analysis plugins into your own analyzers, add CodeQL static analysis, and run them on a schedule.
+- **Self-hosted and private**: runs on your own machine, down to a Raspberry Pi 5 with 8 GB. No telemetry: nothing is sent home.
 
-### Development Architecture
+### Supported ecosystems
 
-CodeClarity consists of several components:
+| Language   | Package managers | SBOM | Vulnerabilities | Licenses |
+| ---------- | ---------------- | ---- | --------------- | -------- |
+| JavaScript | npm, yarn, pnpm  | Yes  | Yes             | Yes      |
+| PHP        | Composer         | Yes  | Yes             | Yes      |
 
-- **Frontend** (Vue.js + TypeScript) - Modern web interface
-- **API** (NestJS + TypeScript) - RESTful API server
-- **Backend** (Go) - Core analysis engine and plugin system
-- **Database** (PostgreSQL) - Data persistence layer
-- **Message Queue** (RabbitMQ) - Asynchronous task processing
+## Install
 
-![CodeClarity Platform Overview](https://github.com/CodeClarityCE/identity/blob/main/illustration/rasterized/demo_illu.png)
+CodeClarity runs with Docker Compose on `linux/amd64` or `linux/arm64`, with 4 vCPUs and 8 GB of memory or more.
 
-<details open="open">
-<summary>Table of Contents</summary>
+1. Download `docker-compose.yaml` and `env.example` from the [latest deployment release](https://github.com/CodeClarityCE/deployment/releases).
+2. Save `env.example` as `.env` and set `DOMAIN` to the name of your instance.
+3. Start it, then create the first user:
 
-- [CodeClarity Development Guide](#codeclarity-development-guide)
-  - [👋 Welcome Developers](#-welcome-developers)
-  - [🚀 What is CodeClarity?](#-what-is-codeclarity)
-    - [Development Architecture](#development-architecture)
-  - [📋 Prerequisites](#-prerequisites)
-  - [⚡ Quick Start Guide](#-quick-start-guide)
-  - [🛠️ Detailed Setup Instructions](#️-detailed-setup-instructions)
-    - [1. Update the Knowledge Database (Optional)](#1-update-the-knowledge-database-optional)
-    - [2. Available Make Commands](#2-available-make-commands)
-      - [🔧 Development Commands](#-development-commands)
-      - [🎯 Production Testing Commands](#-production-testing-commands)
-      - [💾 Knowledge Database Commands](#-knowledge-database-commands)
-  - [🎯 Development Workflow](#-development-workflow)
-    - [Daily Development Routine](#daily-development-routine)
-    - [Component Development](#component-development)
-      - [Frontend Development (Vue.js + TypeScript)](#frontend-development-vuejs--typescript)
-      - [API Development (NestJS + TypeScript)](#api-development-nestjs--typescript)
-      - [Backend Development (Go)](#backend-development-go)
-    - [Plugin Development](#plugin-development)
-  - [🚀 Start Using the Platform](#-start-using-the-platform)
-    - [Default Development Credentials](#default-development-credentials)
-    - [Next Steps](#next-steps)
-  - [🤝 Contributing](#-contributing)
-    - [Development Guidelines](#development-guidelines)
-  - [🐛 Reporting Issues](#-reporting-issues)
-  - [📄 License](#-license)
-    - [What This Means for Contributors](#what-this-means-for-contributors)
+   ```bash
+   docker compose up -d
+   docker compose run --rm api create-user --email you@example.com --name "Your Name" --password 'a-long-password'
+   ```
 
-</details>
+Open `https://<DOMAIN>` and log in. The [deployment guide](https://github.com/CodeClarityCE/deployment#readme) covers TLS, ports, secrets, self-hosted GitLab, monitoring, upgrades and the support matrix.
 
-## 📋 Prerequisites
+## Develop
 
-You need only two tools on your machine:
-
-- **git** - [Install instructions](https://git-scm.com/downloads)
-- **Docker** with the Compose plugin - [Docker Desktop](https://docs.docker.com/get-started/get-docker/) on macOS and Windows (WSL2), or [Docker Engine](https://docs.docker.com/engine/install/) on Linux
-
-Go, Node, pnpm and Postgres all run inside the containers. The `make` commands below need `make`, which macOS (Xcode command line tools) and most Linux distributions already have.
-
-> [!NOTE]
-> **System Requirements:**
->
-> - Minimum 8GB RAM (16GB recommended for full development)
-> - At least 10GB free disk space
-> - macOS, Linux, or Windows with WSL2 (run the commands inside your WSL2 distribution)
-
-## ⚡ Quick Start Guide
+To work on CodeClarity itself, you need git and Docker:
 
 ```bash
 git clone --recursive https://github.com/CodeClarityCE/codeclarity-dev.git
 cd codeclarity-dev
+make hooks
 make up
 ```
 
-That is the whole setup. The first `make up` builds the images and runs the setup jobs before the app starts:
+Then open <https://localhost> and log in with the dev account. Every part reloads on save. The [development guide](CONTRIBUTING.md) has the rest: the dev account, make commands, repositories, tests and pull requests.
 
-1. Creates the databases and their roles
-2. Restores the knowledge database (vulnerability data) from the knowledge dump image, when it is empty
-3. Runs the migrations of every database
-4. Creates the `_test` databases for the API tests, the default developer account and the global default analyzer
+## How it works
 
-Every job finds its work done on later runs, so `make up` is always safe to run again and never asks a question. If a job fails, the app services stay stopped and `make logs SERVICE=<job>` shows why.
+A Vue web app and a NestJS API sit in front of Go services that talk over RabbitMQ. When you start an analysis, the dispatcher sends the project through the plugins of its analyzer (SBOM, vulnerabilities, licenses, CodeQL), and each plugin writes its results to PostgreSQL. A knowledge database holds the vulnerability, package and license data, kept current from its sources. See [docs/architecture.md](docs/architecture.md).
 
-Once it is up, visit [https://localhost:443](https://localhost:443) and log in with the [default development credentials](#default-development-credentials).
+## How it compares
 
-## 🛠️ Detailed Setup Instructions
+|                                  | CodeClarity    | Snyk                  | Black Duck | Aikido                | Dependency-Track     |
+| -------------------------------- | -------------- | --------------------- | ---------- | --------------------- | -------------------- |
+| Open source                      | Yes (AGPL-3.0) | No                    | No         | No                    | Yes (Apache-2.0)     |
+| Runs on your own servers         | Yes            | No                    | Yes        | No                    | Yes                  |
+| Builds the SBOM from your source | Yes            | Yes                   | Yes        | Yes                   | No, it imports SBOMs |
+| Price                            | Free           | Free tier, paid plans | Paid       | Free tier, paid plans | Free                 |
 
-### 1. Update the Knowledge Database (Optional)
+## Documentation
 
-The restored knowledge database is a recent snapshot of every knowledge source, so analyses work as soon as `make up` is done. To bring it up to date, start with the OSV advisories, which need no key and no account:
+- [User documentation](https://doc.codeclarity.io): using the platform
+- [Deployment guide](https://github.com/CodeClarityCE/deployment#readme): installing and running an instance
+- [Development guide](CONTRIBUTING.md) and [project docs](docs/README.md): architecture, decisions and internals
+- [Glossary](GLOSSARY.md): the words the project uses, and what they mean
 
-```bash
-make knowledge-update-osv
-```
+## Community and support
 
-A full update of every source (`make knowledge-update`) needs an NVD API key and takes hours; you only need it when you work on the knowledge sources:
+- Questions and discussion: [Discord](https://discord.gg/5m6qrxrVzc)
+- Bugs and feature requests: [GitHub issues](https://github.com/CodeClarityCE/codeclarity-dev/issues/new/choose)
+- Security vulnerabilities: report them privately, as the [security policy](https://github.com/CodeClarityCE/codeclarity-dev/security/policy) explains
+- Contributing: start with [CONTRIBUTING.md](CONTRIBUTING.md)
 
-1. **Get an NVD API Key**: Apply for a free API key from the [National Vulnerability Database](https://nvd.nist.gov/developers/request-an-api-key)
+## License
 
-2. **Configure the API Key**: Copy `.cloud/env/.env.secrets.example` to `.cloud/env/.env.secrets` (gitignored) and set your key:
-
-   ```bash
-   NVD_API_KEY=your-api-key-here
-   ```
-
-3. **Update the Knowledge Database**:
-
-   ```bash
-   make knowledge-update
-   ```
-
-> [!NOTE]
-> Both updates run inside the running stack, so they need `make up` first and nothing beyond git and Docker on your machine. See [docs/knowledge-dump.md](docs/knowledge-dump.md).
-
-### 2. Available Make Commands
-
-```bash
-make help  # Show all available commands
-```
-
-#### 🔧 Development Commands
-
-```bash
-make up                       # Set up and start the development environment (SERVICE=name for one service)
-make down                     # Stop the development environment, keeping its data
-make build                    # Build the Docker images
-make pull                     # Pull the latest Docker images
-make logs                     # View container logs
-make migrate                  # Apply new migrations (make migrate-<db> for one database)
-make reset CONFIRM=reset      # Delete all data of the dev stack, then set it up again
-```
-
-`make reset` refuses to run without `CONFIRM=reset` on the command line.
-
-#### 🎯 Production Testing Commands
-
-```bash
-make build-prod               # Build production Docker images
-make up-prod                  # Start in production mode
-make down-prod                # Stop production environment
-```
-
-#### 💾 Knowledge Database Commands
-
-```bash
-make knowledge-update-osv     # Update only the OSV advisories (no key needed; the first update to run)
-make knowledge-update         # Update every source (needs an NVD API key)
-make dump-knowledge           # Dump knowledge + config with a manifest, after the completeness gate
-```
-
-## 🎯 Development Workflow
-
-### Daily Development Routine
-
-1. **Start Your Environment**:
-
-   ```bash
-   make up
-   ```
-
-2. **View Logs** (in a separate terminal):
-
-   ```bash
-   make logs
-   ```
-
-3. **Make Your Changes** - Edit code in your preferred IDE
-
-4. **Test Your Changes** - Changes are automatically reflected due to volume mounting
-
-5. **Stop Environment** when done:
-
-   ```bash
-   make down
-   ```
-
-### Component Development
-
-#### Frontend Development (Vue.js + TypeScript)
-
-- **Location**: `frontend/` directory
-- **Hot Reload**: Enabled in containers using `vite`
-- **Access**: [https://localhost:443](https://localhost:443)
-- **Build**: `make build` (rebuilds frontend container)
-
-#### API Development (NestJS + TypeScript)
-
-- **Location**: `api/` directory
-- **Hot Reload**: Enabled in containers with `nest --watch`
-- **Access**: API available at [https://localhost:443/api](https://localhost:443/api)
-- **Documentation**: Swagger UI available in development mode
-
-#### Backend Development (Go)
-
-- **Location**: `backend/` directory
-- **Hot Reload**: Enabled in containers with `Air`
-- **Build**: `make build` (rebuilds backend services)
-- **Plugins**: Located in `backend/plugins/` directory
-
-### Plugin Development
-
-CodeClarity's plugin system allows you to create custom analysis tools:
-
-1. **Create Plugin Structure**:
-
-   ```bash
-   mkdir backend/plugins/my-plugin
-   cd backend/plugins/my-plugin
-   ```
-
-2. **Implement Plugin Interface** - Follow existing plugin examples (Documentation coming soon)
-
-3. **Register Plugin** - Add to plugin registry
-
-4. **Test Plugin** - Use the platform's plugin testing framework
-
-## 🚀 Start Using the Platform
-
-Your development environment is ready! Access CodeClarity at [https://localhost:443](https://localhost:443).
-
-> [!WARNING]
-> You may need to accept the self-signed certificate generated by Caddy.
-
-### Default Development Credentials
-
-`make up` creates this account in the development stack only:
-
-- **Username**: `john.doe@codeclarity.io`
-- **Password**: `ThisIs4Str0ngP4ssW0rd?`
-
-> [!IMPORTANT]
-> A production instance has no pre-existing account; its operator creates the first user.
-
-### Next Steps
-
-1. **Explore the Platform** - Familiarize yourself with the UI and features
-2. **Create Your First Analysis** - Follow the [analysis guide](https://doc.codeclarity.io/docs/0.0.21/tutorials/basic/create-analysis)
-3. **Review the Architecture** - Read the [architecture overview](./docs/architecture.md)
-4. **Start Contributing** - Check out our [contribution guidelines](./CONTRIBUTING.md)
-
-## 🤝 Contributing
-
-We welcome contributions from developers of all skill levels! Here's how to get started:
-
-1. **Fork the Repository** - Create your own copy of the repository you change (most code lives in a submodule, such as `api` or `frontend`)
-2. **Create a Feature Branch from `develop`** - `git switch develop && git switch -c feature/your-feature-name`; PRs go into `develop`
-3. **Make Your Changes** - Follow our coding standards
-4. **Test Thoroughly** - Ensure your changes don't break existing functionality
-5. **Submit a Pull Request** - Describe your changes and their impact
-
-For detailed guidelines, see [CONTRIBUTING.md](./CONTRIBUTING.md).
-
-### Development Guidelines
-
-- **Code Style**: Follow language-specific conventions (ESLint for TypeScript, gofmt for Go)
-- **Testing**: Write tests for new features and bug fixes
-- **Documentation**: Update relevant documentation
-- **Commit Messages**: Use clear, descriptive commit messages
-
-## 🐛 Reporting Issues
-
-Found a bug or have a feature request? We'd love to hear from you!
-
-1. **Check Existing Issues** - Avoid duplicates by searching first
-2. **Use Issue Templates** - Helps us understand and resolve faster
-3. **Provide Details** - Include environment info, steps to reproduce, and expected behavior
-4. **Be Responsive** - Engage with maintainers if they need clarification
-
-[Open an Issue →](https://github.com/CodeClarityCE/codeclarity-dev/issues/new)
-
-## 📄 License
-
-This project is licensed under the **AGPL-3.0-or-later** license. See the [LICENSE](./LICENSE) file for full details.
-
-### What This Means for Contributors
-
-- Your contributions will be under the same AGPL-3.0-or-later license
-- You retain copyright to your contributions
-- The project remains open source and free to use
-- Commercial use is allowed under AGPL terms
+CodeClarity is free software under the [GNU Affero General Public License v3.0 or later](LICENSE.txt).

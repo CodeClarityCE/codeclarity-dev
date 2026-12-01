@@ -211,7 +211,7 @@ run_packages() {
 }
 
 # Loads the recorded registry rows into the stack's knowledge database in place of the stack's rows
-# of those packages, dated now so the follower skips them as fresh; sets $loaded to that time.
+# of those packages, marked fetched now so the follower skips them as fresh; sets $loaded to that time.
 load_registry() {
 	files=$(registry_files)
 	[ -n "$files" ] || die "no recorded registry rows in $gate/registry; record them with gate.sh record"
@@ -220,13 +220,13 @@ load_registry() {
 	docs=$(quoted "$docs")
 	loaded=$(
 		knowledge_sql <<EOF
--- load the recorded registry rows (scripts/results-gate/registry), dated now
+-- load the recorded registry rows (scripts/results-gate/registry), marked fetched now
 BEGIN;
 CREATE TEMP TABLE gate_registry ON COMMIT DROP AS
 	SELECT value AS doc FROM jsonb_array_elements($docs::jsonb);
 DELETE FROM package p USING gate_registry r WHERE p.name = r.doc->>'name' AND p.language = r.doc->>'language';
 WITH loaded AS (
-	INSERT INTO package (name, language, description, homepage, latest_version, "time", keywords, source, license, licenses, extra)
+	INSERT INTO package (name, language, description, homepage, latest_version, fetched_at, keywords, source, license, licenses, extra)
 	SELECT doc->>'name', doc->>'language', doc->>'description', doc->>'homepage', doc->>'latest_version', now(),
 		doc->>'keywords', doc->'source', doc->>'license', doc->'licenses', doc->'extra'
 	FROM gate_registry
@@ -257,7 +257,7 @@ fail_on_live_fetches() {
 SELECT k.language || ' ' || k.name || CASE WHEN p.id IS NULL THEN ' (not recorded)' ELSE ' (fetched from the registry)' END
 FROM jsonb_to_recordset($packages::jsonb) AS k(language text, name text)
 LEFT JOIN package p ON p.name = k.name AND p.language = k.language
-WHERE p.id IS NULL OR extract(epoch FROM p."time") <> $loaded
+WHERE p.id IS NULL OR p.fetched_at IS NULL OR extract(epoch FROM p.fetched_at) <> $loaded
 ORDER BY 1;
 EOF
 	) || die "could not read the run's packages from the knowledge database"
