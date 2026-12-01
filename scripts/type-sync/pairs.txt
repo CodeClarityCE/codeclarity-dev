@@ -60,6 +60,7 @@ enum api/src/codeclarity_modules/updates/updates.types.ts#UpdateEcosystem fronte
 enum api/src/codeclarity_modules/updates/updates.types.ts#UpdateTargetKind frontend/src/codeclarity_components/updates/updates.entity.ts#UpdateTargetKind
 enum api/src/codeclarity_modules/updates/updates.types.ts#VersionJump frontend/src/codeclarity_components/updates/updates.entity.ts#VersionJump
 enum api/src/codeclarity_modules/updates/updates.types.ts#UpdateChange frontend/src/codeclarity_components/updates/updates.entity.ts#UpdateChange
+enum api/src/codeclarity_modules/updates/updates.types.ts#HoldBoundKind frontend/src/codeclarity_components/updates/updates.entity.ts#HoldBoundKind
 enum api/src/codeclarity_modules/updates/updates.types.ts#ImpactLevel frontend/src/codeclarity_components/updates/updates.entity.ts#ImpactLevel
 enum api/src/codeclarity_modules/updates/updates.types.ts#ImpactReason frontend/src/codeclarity_components/updates/updates.entity.ts#ImpactReason
 
