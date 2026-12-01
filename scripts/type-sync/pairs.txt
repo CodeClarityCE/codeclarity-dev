@@ -61,6 +61,8 @@ enum api/src/codeclarity_modules/updates/updates.types.ts#UpdateTargetKind front
 enum api/src/codeclarity_modules/updates/updates.types.ts#VersionJump frontend/src/codeclarity_components/updates/updates.entity.ts#VersionJump
 enum api/src/codeclarity_modules/updates/updates.types.ts#UpdateChange frontend/src/codeclarity_components/updates/updates.entity.ts#UpdateChange
 enum api/src/codeclarity_modules/updates/updates.types.ts#HoldBoundKind frontend/src/codeclarity_components/updates/updates.entity.ts#HoldBoundKind
+enum api/src/codeclarity_modules/updates/updates.types.ts#ImpactLevel frontend/src/codeclarity_components/updates/updates.entity.ts#ImpactLevel
+enum api/src/codeclarity_modules/updates/updates.types.ts#ImpactReason frontend/src/codeclarity_components/updates/updates.entity.ts#ImpactReason
 
 # API error codes: the errorMessages keys are the codes the API sends as error_code.
 keys api/src/types/error.types.ts#errorMessages frontend/src/utils/api/ApiErrors.ts#APIErrors
