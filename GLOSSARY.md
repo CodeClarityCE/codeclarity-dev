@@ -80,6 +80,28 @@ _Avoid_: Issue (that is the external tracker's item), task
 The number of days an organization allows for resolving a ticket of a given severity, which sets the ticket's default due date.
 _Avoid_: SLA (informally fine), deadline
 
+### Updates
+
+**Available update**:
+A published version of a top-level dependency newer than the one a project's current analysis resolves. It is a remediation as well only when it resolves vulnerability instances.
+_Avoid_: Remediation (for an update that resolves no vulnerability), outdated dependency, upgrade ticket
+
+**Minimum release age**:
+How many days a version must have been published before an update to it can be taken; two by default for an organization, which a project may override. Until then the update is too new; after it, the update is eligible. It does not apply to remediations.
+_Avoid_: Cooldown, delay
+
+**Update group**:
+A named set of packages an organization updates together, such as eslint and its plugins, chosen by package name patterns. A package belongs to at most one update group.
+_Avoid_: Related packages, bundle
+
+**Hold**:
+A recorded decision not to take an update of a package or update group, in one project or in every project of the organization, with a reason and optionally a link to an external issue. Its bound is the held version, the held major line, or a date; the hold lasts until a version beyond the bound is published, the date passes, or someone lifts it. An update group is held as a whole.
+_Avoid_: Blocked tag, ignore, won't fix (that is a ticket status)
+
+**Impact level**:
+How likely an available update is to change the product: low, review or high, from whether the dependency ships to production, the size of the version jump, and what the new version changes in licences, install scripts, transitive packages and vulnerabilities.
+_Avoid_: Risk score, breaking (which only says the major version changes)
+
 ### Experiments
 
 **Dataset**:
