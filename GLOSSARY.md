@@ -102,6 +102,14 @@ _Avoid_: Blocked tag, ignore, won't fix (that is a ticket status)
 How likely an available update is to change the product: low, review or high, from whether the dependency ships to production, the size of the version jump, and what the new version changes in licences, install scripts, transitive packages and vulnerabilities.
 _Avoid_: Risk score, breaking (which only says the major version changes)
 
+**Source changes**:
+What changed in a package's repository between the commits two of its versions were published from.
+_Avoid_: GitHub diff (the repository may be elsewhere), changelog (the author's summary of them)
+
+**Published changes**:
+What changed between two versions of a package as the registry serves them, which can include files the repository does not have.
+_Avoid_: Package diff, tarball diff
+
 ### Experiments
 
 **Dataset**:
