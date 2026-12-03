@@ -80,3 +80,6 @@ enum api/src/codeclarity_modules/exceptions/exception.types.ts#ExceptionKind fro
 enum api/src/codeclarity_modules/exceptions/exception.types.ts#ExceptionJustification frontend/src/codeclarity_components/exceptions/exception.entity.ts#ExceptionJustification
 enum api/src/codeclarity_modules/exceptions/exception.types.ts#ExceptionEndReason frontend/src/codeclarity_components/exceptions/exception.entity.ts#ExceptionEndReason
 enum api/src/codeclarity_modules/exceptions/exception.types.ts#ExceptionState frontend/src/codeclarity_components/exceptions/exception.entity.ts#ExceptionState
+
+# VEX documents
+enum api/src/codeclarity_modules/vex/vex.types.ts#VexFormat frontend/src/codeclarity_components/vex/vex.ts#VexFormat
