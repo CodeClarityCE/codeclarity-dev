@@ -206,7 +206,7 @@ start_analysis() {
 		jq -er '[.data[] | select(.name == "Default Analyzer")][0].id') || return 1
 	# The same config the frontend sends: each SBOM plugin gets the uploaded project's path.
 	project_path="$1/projects/$2/main"
-	body='{"analyzer_id":"'"$analyzer"'","branch":"main","config":{"js-sbom":{"branch":"main","project":"'"$project_path"'"},"php-sbom":{"branch":"main","project":"'"$project_path"'"},"vuln-finder":{"vulnerabilityPolicy":[]},"license-finder":{"licensePolicy":[]}}}'
+	body='{"analyzer_id":"'"$analyzer"'","branch":"main","config":{"js-sbom":{"branch":"main","project":"'"$project_path"'"},"php-sbom":{"branch":"main","project":"'"$project_path"'"},"license-finder":{"licensePolicy":[]}}}'
 	post "/org/$1/projects/$2/analyses" "$body" | jq -er '.id'
 }
 
