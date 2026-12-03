@@ -80,6 +80,14 @@ _Avoid_: Issue (that is the external tracker's item), task
 The number of days an organization allows for resolving a ticket of a given severity, which sets the ticket's default due date.
 _Avoid_: SLA (informally fine), deadline
 
+**Exception**:
+A recorded decision that a vulnerability needs no remediation in one project or in every project of the organization, optionally for one package or installed version, with a kind (not affected, false positive or accepted risk), a statement, an author and an expiry. The vulnerability instances it matches are excepted: they leave counts, Fix next and remediations at once, without re-analysing, and stay visible on request. An ended exception is kept.
+_Avoid_: Suppression, ignore, waiver, allow-list, vulnerability policy (retired)
+
+**VEX document**:
+A project's statement, for its current analysis, of whether each vulnerability affects it and why not.
+_Avoid_: Advisory (that is the source's record of the vulnerability), SBOM (which lists components only)
+
 ### Updates
 
 **Available update**:
@@ -96,7 +104,7 @@ _Avoid_: Related packages, bundle
 
 **Hold**:
 A recorded decision not to take an update of a package or update group, in one project or in every project of the organization, with a reason and optionally a link to an external issue. Its bound is the held version, the held major line, or a date; the hold lasts until a version beyond the bound is published, the date passes, or someone lifts it. An update group is held as a whole.
-_Avoid_: Blocked tag, ignore, won't fix (that is a ticket status)
+_Avoid_: Blocked tag, ignore, won't fix (that is a ticket status), exception (that is about vulnerabilities, not updates)
 
 **Impact level**:
 How likely an available update is to change the product: low, review or high, from whether the dependency ships to production, the size of the version jump, and what the new version changes in licences, install scripts, transitive packages and vulnerabilities.
