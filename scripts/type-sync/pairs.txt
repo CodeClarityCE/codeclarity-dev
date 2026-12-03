@@ -70,3 +70,8 @@ enum api/src/codeclarity_modules/vulnerability_instances/diff-links.ts#SourceCha
 keys api/src/types/error.types.ts#errorMessages frontend/src/utils/api/ApiErrors.ts#APIErrors
 # Error classes that declare only a static errorCode, with no errorMessages key.
 codes api/src#errorCode frontend/src/utils/api/ApiErrors.ts#APIErrors
+
+# Vulnerability exceptions
+enum api/src/codeclarity_modules/exceptions/exception.types.ts#ExceptionKind frontend/src/codeclarity_components/exceptions/exception.entity.ts#ExceptionKind
+enum api/src/codeclarity_modules/exceptions/exception.types.ts#ExceptionJustification frontend/src/codeclarity_components/exceptions/exception.entity.ts#ExceptionJustification
+enum api/src/codeclarity_modules/exceptions/exception.types.ts#ExceptionEndReason frontend/src/codeclarity_components/exceptions/exception.entity.ts#ExceptionEndReason
