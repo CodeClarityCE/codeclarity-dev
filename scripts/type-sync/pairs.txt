@@ -79,3 +79,4 @@ codes api/src#errorCode frontend/src/utils/api/ApiErrors.ts#APIErrors
 enum api/src/codeclarity_modules/exceptions/exception.types.ts#ExceptionKind frontend/src/codeclarity_components/exceptions/exception.entity.ts#ExceptionKind
 enum api/src/codeclarity_modules/exceptions/exception.types.ts#ExceptionJustification frontend/src/codeclarity_components/exceptions/exception.entity.ts#ExceptionJustification
 enum api/src/codeclarity_modules/exceptions/exception.types.ts#ExceptionEndReason frontend/src/codeclarity_components/exceptions/exception.entity.ts#ExceptionEndReason
+enum api/src/codeclarity_modules/exceptions/exception.types.ts#ExceptionState frontend/src/codeclarity_components/exceptions/exception.entity.ts#ExceptionState
