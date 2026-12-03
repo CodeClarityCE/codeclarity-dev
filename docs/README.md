@@ -13,6 +13,10 @@ Start with the [development guide](../CONTRIBUTING.md), which sets up the stack 
 - [Database pooling](database-pooling.md): pgbouncer, database roles and connection limits
 - [Results gate](../scripts/results-gate/README.md): the correctness test for analyzers, and what to do when it fails
 
+## Research
+
+- [Vulnerability reachability](research/vulnerability-reachability.md): whether a project's code and an advisory's fix commits can tell if a vulnerable function is called
+
 ## Decisions
 
 The [architecture decision records](adr/README.md) explain why CodeClarity is built the way it is, one decision each.

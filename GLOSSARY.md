@@ -234,6 +234,18 @@ _Avoid_: Veto, false positive (that is a judgement against ground truth)
 A vulnerability instance matched by sources of one source origin only, while no source of another origin holds package data for it. A source holds package data when its verdict is matched, version excluded, retired or names another product; no package data, no record and stale or failed say nothing about the package. Analyses without source verdicts are never labelled uncorroborated.
 _Avoid_: Match uncertain, possibly incorrect
 
+**Reachability verdict**:
+Whether a project's own code can call a vulnerable function of an affected dependency, directly or through other dependencies: reachable, not reachable or unknown. It labels a vulnerability instance and never removes it from the load.
+_Avoid_: Affected (version matching already decides that), exploitable (that also depends on configuration and input), false positive
+
+**Fix commit**:
+A commit in a dependency's repository that an advisory names as removing the vulnerability.
+_Avoid_: Patch, fix (that is the event ending an exposure in a project)
+
+**Vulnerable function**:
+A function in a dependency whose call can trigger a vulnerability, each one recorded with where it came from: taken from a fix commit, proposed by a language model, or curated. It need not be one the fix commit changed.
+_Avoid_: Changed function (a fix commit also changes tests and unrelated code), vulnerable symbol, patched function
+
 **Accuracy benchmark**:
 A fixed set of projects pinned to commits and to one knowledge dump, with an adjudicated verdict for every (canonical vulnerability, package, version), used to measure precision and recall.
 _Avoid_: Ground truth (that is its verdicts), test suite
