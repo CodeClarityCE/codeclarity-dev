@@ -31,3 +31,4 @@ Each record states one decision, the context that led to it, the options conside
 | [0025](0025-web-sign-ins-live-in-httponly-cookies.md)                                      | Web sign-ins live in HttpOnly cookies, and only Organization tokens are bearers                     |
 | [0026](0026-update-work-is-tracked-with-holds-not-tickets.md)                              | Update work is tracked with holds, not tickets                                                      |
 | [0027](0027-top-level-package-versions-refresh-daily-apart-from-analyses.md)               | Top-level package versions refresh daily, apart from analyses                                       |
+| [0028](0028-exceptions-replace-vulnerability-policies-and-apply-at-read-time.md)           | Exceptions replace vulnerability policies and apply at read time                                    |

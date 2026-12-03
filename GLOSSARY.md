@@ -80,6 +80,14 @@ _Avoid_: Issue (that is the external tracker's item), task
 The number of days an organization allows for resolving a ticket of a given severity, which sets the ticket's default due date.
 _Avoid_: SLA (informally fine), deadline
 
+**Exception**:
+A recorded decision that a vulnerability needs no remediation in one project or in every project of the organization, optionally for one package or installed version, with a kind (not affected, false positive or accepted risk), a statement, an author and an expiry. The vulnerability instances it matches are excepted: they leave counts, Fix next and remediations at once, without re-analysing, and stay visible on request. An ended exception is kept.
+_Avoid_: Suppression, ignore, waiver, allow-list, vulnerability policy (retired)
+
+**VEX document**:
+A project's statement, for its current analysis, of whether each vulnerability affects it and why not.
+_Avoid_: Advisory (that is the source's record of the vulnerability), SBOM (which lists components only)
+
 ### Updates
 
 **Available update**:
@@ -96,11 +104,19 @@ _Avoid_: Related packages, bundle
 
 **Hold**:
 A recorded decision not to take an update of a package or update group, in one project or in every project of the organization, with a reason and optionally a link to an external issue. Its bound is the held version, the held major line, or a date; the hold lasts until a version beyond the bound is published, the date passes, or someone lifts it. An update group is held as a whole.
-_Avoid_: Blocked tag, ignore, won't fix (that is a ticket status)
+_Avoid_: Blocked tag, ignore, won't fix (that is a ticket status), exception (that is about vulnerabilities, not updates)
 
 **Impact level**:
 How likely an available update is to change the product: low, review or high, from whether the dependency ships to production, the size of the version jump, and what the new version changes in licences, install scripts, transitive packages and vulnerabilities.
 _Avoid_: Risk score, breaking (which only says the major version changes)
+
+**Source changes**:
+What changed in a package's repository between the commits two of its versions were published from.
+_Avoid_: GitHub diff (the repository may be elsewhere), changelog (the author's summary of them)
+
+**Published changes**:
+What changed between two versions of a package as the registry serves them, which can include files the repository does not have.
+_Avoid_: Package diff, tarball diff
 
 ### Experiments
 
@@ -217,6 +233,18 @@ _Avoid_: Veto, false positive (that is a judgement against ground truth)
 **Uncorroborated vulnerability instance**:
 A vulnerability instance matched by sources of one source origin only, while no source of another origin holds package data for it. A source holds package data when its verdict is matched, version excluded, retired or names another product; no package data, no record and stale or failed say nothing about the package. Analyses without source verdicts are never labelled uncorroborated.
 _Avoid_: Match uncertain, possibly incorrect
+
+**Reachability verdict**:
+Whether a project's own code can call a vulnerable function of an affected dependency, directly or through other dependencies: reachable, not reachable or unknown. It labels a vulnerability instance and never removes it from the load.
+_Avoid_: Affected (version matching already decides that), exploitable (that also depends on configuration and input), false positive
+
+**Fix commit**:
+A commit in a dependency's repository that an advisory names as removing the vulnerability.
+_Avoid_: Patch, fix (that is the event ending an exposure in a project)
+
+**Vulnerable function**:
+A function in a dependency whose call can trigger a vulnerability, each one recorded with where it came from: taken from a fix commit, proposed by a language model, or curated. It need not be one the fix commit changed.
+_Avoid_: Changed function (a fix commit also changes tests and unrelated code), vulnerable symbol, patched function
 
 **Accuracy benchmark**:
 A fixed set of projects pinned to commits and to one knowledge dump, with an adjudicated verdict for every (canonical vulnerability, package, version), used to measure precision and recall.
