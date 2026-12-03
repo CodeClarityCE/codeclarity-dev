@@ -83,3 +83,5 @@ enum api/src/codeclarity_modules/exceptions/exception.types.ts#ExceptionState fr
 
 # VEX documents
 enum api/src/codeclarity_modules/vex/vex.types.ts#VexFormat frontend/src/codeclarity_components/vex/vex.ts#VexFormat
+# The fixture analysis whose CycloneDX components the CLI's SBOM and the API's VEX must share
+file api/test/integration/fixtures/vex/cyclonedx-components.json backend/cmd/testdata/cyclonedx-components.json
