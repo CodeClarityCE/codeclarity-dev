@@ -33,6 +33,14 @@ The scan refuses an archive whose sha256 differs from `target.archiveSha256`. It
 
 Scan records go to `--records-dir`, else `$AI_SCANS_RECORDS_DIR`, else `~/ai-scans-records`. The harness refuses a records folder inside any git repository, since records quote scanned code.
 
+## Budget and time caps
+
+`budget` in the scan configuration sets `runCapUsd` (this run), `hostedTotalCapUsd` (all hosted scans together, $200 for the proof of concept), `probeReserveUsd` (the most one probe is expected to cost) and, optionally, `wallClockHours`. Cost is each response's usage times the pinned price table.
+
+A probe starts only if the reserve still fits under the run cap and under the hosted total, and the wall clock has not run out. Inside a probe, the next model call is made only if a call as costly as the last one still fits. The hosted total sums the `model.exchange` costs of every hosted scan record in the records folder (local Ollama records do not count), so keep all hosted runs in one records folder. A stop is recorded as a `scan.stopped` event with its reason (`run-cap`, `hosted-total-cap` or `wall-clock-cap`), and the CLI prints the running total of spend and probes to stderr as the scan runs.
+
+Prompt caching uses `endpoint.cacheTtl` (`1h`) on the stable prefix (tools, then system prompt); cache reads and writes are recorded per exchange. Effort is `endpoint.effort` (`high`, or `medium`).
+
 ## Layout
 
 - `src/scan.ts`: the scan module. Scan configuration, source archive, model endpoint and checkpoint driver in; scan record out. Modes other than smoke are added by later tickets as stages behind this seam.
@@ -48,4 +56,4 @@ Scan records go to `--records-dir`, else `$AI_SCANS_RECORDS_DIR`, else `~/ai-sca
 
 `scan.json` pins the source state (repository, commit, diff and tree hashes, archive sha256), the harness commit (and whether the folder was dirty), each prompt template's sha256, the endpoint settings (fallback off), the price table, the mode, the driver and the whole frozen scan configuration.
 
-`events.jsonl` has one event per line: `{seq, type, time, prevHash, data}`. The first event's `prevHash` is the sha256 of the `scan.json` bytes; each later one is the sha256 of the previous line. Event types so far: `scan.started`, `probe.started`, `model.exchange` (redacted request and response, response id, serving model, stop reason, tokens, latency, cost), `tool.call` (including refusals with their reason), `probe.finished` (outcome: findings, no-findings, malformed, refusal, error or turn-limit), `checkpoint` and `scan.finished`.
+`events.jsonl` has one event per line: `{seq, type, time, prevHash, data}`. The first event's `prevHash` is the sha256 of the `scan.json` bytes; each later one is the sha256 of the previous line. Event types so far: `scan.started`, `probe.started`, `model.exchange` (redacted request and response, response id, serving model, stop reason, tokens, latency, cost), `tool.call` (including refusals with their reason), `probe.finished` (outcome: findings, no-findings, malformed, refusal, error, turn-limit or stopped), `scan.stopped`, `checkpoint` and `scan.finished` (with `stopped`, null when the scan ran to the end).

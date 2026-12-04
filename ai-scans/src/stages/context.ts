@@ -1,6 +1,7 @@
 // What every stage of a scan shares. Stages only touch the world through this.
 
 import type { ScanConfiguration } from "../config.ts";
+import type { Stop } from "../budget.ts";
 import type { CheckpointDriver } from "../driver.ts";
 import type { ModelEndpoint, Usage } from "../endpoint.ts";
 import type { PromptTemplate } from "../prompts.ts";
@@ -13,6 +14,23 @@ export interface Spend {
   probes: number;
 }
 
+export interface Caps {
+  startedAt: Date;
+  // Whether this run's spend counts toward the shared hosted total.
+  hosted: boolean;
+  // Spend of earlier hosted scan records, read once when the scan starts.
+  earlierHostedUsd: number;
+  stopped: Stop | null;
+}
+
+// The running total shown while a scan runs.
+export interface Progress {
+  runSpendUsd: number;
+  hostedSpendUsd: number;
+  probes: number;
+  elapsedMs: number;
+}
+
 export interface ScanContext {
   config: ScanConfiguration;
   endpoint: ModelEndpoint;
@@ -21,5 +39,9 @@ export interface ScanContext {
   toolbox: Toolbox;
   templates: Record<string, PromptTemplate>;
   spend: Spend;
+  caps: Caps;
+  clock(): Date;
+  // Called after every model call and probe with the running total.
+  progress(): void;
   nextProbeId(): string;
 }

@@ -1,5 +1,6 @@
 // One probe: a model run with read-only tools that ends in report_findings.
 
+import { checkCaps, stopScan } from "../budget.ts";
 import { addUsage, costOf } from "../cost.ts";
 import type { ContentBlock, Message, Usage } from "../endpoint.ts";
 import { emptyUsage } from "../endpoint.ts";
@@ -7,7 +8,7 @@ import type { Finding, Observation } from "../findings.ts";
 import { parseReport, REPORT_TOOL, reportToolDefinition } from "../findings.ts";
 import type { ScanContext } from "./context.ts";
 
-export type ProbeOutcome = "findings" | "no-findings" | "malformed" | "refusal" | "error" | "turn-limit";
+export type ProbeOutcome = "findings" | "no-findings" | "malformed" | "refusal" | "error" | "turn-limit" | "stopped";
 
 export interface ProbeSpec {
   kind: string;
@@ -38,6 +39,7 @@ export async function runProbe(ctx: ScanContext, spec: ProbeSpec): Promise<Probe
   const messages: Message[] = [{ role: "user", content: [{ type: "text", text: prompt }] }];
   let usage = emptyUsage();
   let costUsd = 0;
+  let lastExchangeCost = 0;
   // A malformed response is retried once, then the probe is malformed.
   const malformedAttempts: Array<{ turn: number; detail: unknown }> = [];
 
@@ -58,16 +60,26 @@ export async function runProbe(ctx: ScanContext, spec: ProbeSpec): Promise<Probe
       detail,
       malformedAttempts,
     });
+    ctx.progress();
     return { probeId, outcome, findings, observations, usage, costUsd };
   };
 
   for (let turn = 1; turn <= ctx.config.limits.maxToolTurnsPerProbe; turn++) {
+    // Later calls carry a longer context, so the last call's cost is the least the next one may cost.
+    if (turn > 1) {
+      const stop = checkCaps(ctx, lastExchangeCost);
+      if (stop) {
+        await stopScan(ctx, stop);
+        return finish("stopped", [], [], stop);
+      }
+    }
     const exchange = await ctx.endpoint.send({ system: ctx.templates.system.text, messages, tools });
     const exchangeCost = price ? costOf(exchange.usage, price) : 0;
     usage = addUsage(usage, exchange.usage);
     costUsd += exchangeCost;
     ctx.spend.usage = addUsage(ctx.spend.usage, exchange.usage);
     ctx.spend.costUsd += exchangeCost;
+    lastExchangeCost = exchangeCost;
     await ctx.record.append("model.exchange", {
       probeId,
       turn,
@@ -82,6 +94,7 @@ export async function runProbe(ctx: ScanContext, spec: ProbeSpec): Promise<Probe
       served: exchange.served ?? null,
       costUsd: exchangeCost,
     });
+    ctx.progress();
 
     if (exchange.response.status !== 200) return finish("error", [], [], { status: exchange.response.status });
     if (exchange.stopReason === "refusal") return finish("refusal", [], [], exchange.stopDetails ?? null);

@@ -45,6 +45,11 @@
     "maxToolTurnsPerProbe": 25,
     "toolResultMaxBytes": 65536
   },
+  "budget": {
+    "runCapUsd": 10,
+    "probeReserveUsd": 5,
+    "hostedTotalCapUsd": 200
+  },
   "priceTable": {
     "claude-opus-5-5": {
       "inputPerMTok": 4,
