@@ -292,7 +292,7 @@ test("brute-force mode skips triage and iterates every attack focus on every sli
   }
 });
 
-test("a refusal is its own outcome: it ends the hypothesis, and a refused triage yields no hypotheses", async () => {
+test("a refused pass adds nothing new but does not end the hypothesis; a refused triage yields no hypotheses", async () => {
   const refusal = { content: [], stopReason: "refusal" };
   const { ofType, result } = await scan(
     {
@@ -303,10 +303,11 @@ test("a refusal is its own outcome: it ends the hypothesis, and a refused triage
   );
   assert.deepEqual(
     result.probes.map((p) => p.outcome),
-    ["refusal", "hypotheses", "refusal"],
+    ["refusal", "hypotheses", "refusal", "refusal", "refusal"],
   );
+  // Three refused passes in a row add nothing new, so the nothing-new rule ends it, not the refusal.
   assert.deepEqual(ofType("iteration.stopped"), [
-    { hypothesisId: "H1", reason: "refusal", passes: 1, newFindings: [] },
+    { hypothesisId: "H1", reason: "nothing-new", passes: 3, newFindings: [] },
   ]);
 });
 

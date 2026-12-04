@@ -26,7 +26,7 @@ export interface Hypothesis {
 }
 
 export type IterationStop =
-  "verifier-accepted" | "nothing-new" | "pass-max" | "refusal" | "scan-stopped" | "user-stopped" | "user-redirected";
+  "verifier-accepted" | "nothing-new" | "pass-max" | "scan-stopped" | "user-stopped" | "user-redirected";
 
 // What the driver decided at the triage checkpoint (companion mode).
 export interface TriageSteer {
@@ -179,10 +179,10 @@ export async function iterate(
       const fresh = result.findings.filter((f) => !known.some((k) => samePlace(k, f)));
       known.push(...fresh);
       for (const f of fresh) accepted = (await verify(ctx, h, f)).accepted || accepted;
+      // A refused pass counts as a pass that added nothing new.
       nothingNewRun = fresh.length ? 0 : nothingNewRun + 1;
 
-      if (result.outcome === "refusal") stop = "refusal";
-      else if (passes >= passMin && accepted) stop = "verifier-accepted";
+      if (passes >= passMin && accepted) stop = "verifier-accepted";
       else if (passes >= passMin && nothingNewRun >= stopAfterPassesWithNothingNew) stop = "nothing-new";
       else if (passes >= passMax) stop = "pass-max";
     }
