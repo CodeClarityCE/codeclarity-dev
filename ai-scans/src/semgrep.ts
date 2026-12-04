@@ -15,7 +15,7 @@ export interface SemgrepLead {
 }
 
 // CWE to attack focus, for the catalog in the spec.
-const FOCUS_OF_CWE: Record<string, string> = {
+export const FOCUS_OF_CWE: Record<string, string> = {
   "CWE-77": "injection",
   "CWE-78": "injection",
   "CWE-89": "injection",
