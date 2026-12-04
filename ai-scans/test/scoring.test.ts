@@ -166,6 +166,36 @@ test("a run with an iterated hypothesis under 6 passes is marked invalid", async
   assert.deepEqual(runs[2].underPassed, [{ hypothesisId: "H1", passes: 0 }]);
 });
 
+test("hypotheses the companion driver stopped or redirected are left out of the 6-pass check, and counted", async () => {
+  const record = await writeRun({
+    scanId: "steered",
+    mode: "companion",
+    hypotheses: [
+      { id: "H1", sliceId: "S1", attackFocus: "injection", passes: 2, stopReason: "user-stopped" },
+      { id: "H2", sliceId: "S1", attackFocus: "xss", passes: 1, stopReason: "user-redirected" },
+      { id: "H3", sliceId: "S1", attackFocus: "xss", passes: 6 },
+    ],
+  });
+  const run = score({ records: [record], labels: LABELS, adjudication: writeAdjudication({}) }).runs[0];
+  assert.equal(run.valid, true);
+  assert.deepEqual(run.underPassed, []);
+  assert.equal(run.steeredExcluded, 2);
+
+  // The scan itself cutting a hypothesis short still makes the run invalid.
+  const cut = await writeRun({
+    scanId: "cut",
+    mode: "companion",
+    hypotheses: [
+      { id: "H1", sliceId: "S1", attackFocus: "injection", passes: 2, stopReason: "user-stopped" },
+      { id: "H2", sliceId: "S1", attackFocus: "xss", passes: 3, stopReason: "scan-stopped" },
+    ],
+  });
+  const cutRun = score({ records: [cut], labels: LABELS, adjudication: writeAdjudication({}) }).runs[0];
+  assert.equal(cutRun.valid, false);
+  assert.deepEqual(cutRun.underPassed, [{ hypothesisId: "H2", passes: 3 }]);
+  assert.equal(cutRun.steeredExcluded, 1);
+});
+
 test("smoke runs and records of another source state are refused, never scored", async () => {
   const adjudication = writeAdjudication({});
   const smoke = await writeRun({ scanId: "smoke", mode: "smoke" });

@@ -97,6 +97,8 @@ export interface RunScore {
   // False when an iterated hypothesis got fewer than 6 passes: the run's numbers then do not count.
   valid: boolean;
   underPassed: Array<{ hypothesisId: string; passes: number }>;
+  // Hypotheses the user stopped or redirected, left out of the 6-pass check.
+  steeredExcluded: number;
   hits: Hit[];
   // In a labelled place but not a hit: another kind of bug or another root cause.
   nearMisses: Array<{ findingId: string; label: string; accepted: boolean }>;
@@ -441,7 +443,7 @@ export function formatScore(report: ScoreReport): string {
     );
   for (const r of report.runs) {
     lines.push(
-      `run ${r.scanId} (${r.model}, ${r.role}): ${r.valid ? "valid" : `INVALID, under ${MIN_PASSES} passes: ${r.underPassed.map((u) => `${u.hypothesisId} ${u.passes}`).join(", ")}`}`,
+      `run ${r.scanId} (${r.model}, ${r.role}): ${r.valid ? "valid" : `INVALID, under ${MIN_PASSES} passes: ${r.underPassed.map((u) => `${u.hypothesisId} ${u.passes}`).join(", ")}`}; ${r.steeredExcluded} stopped or redirected by the user, left out of the pass check`,
       `  found ${list(r.found)}; hit before the verifier ${list(r.hitBeforeVerifier)}; possibly remembered ${list(r.possiblyRemembered)}`,
       `  hits ${list(r.hits.map((h) => `${h.findingId}=${h.label}${h.accepted ? "" : " (rejected)"}`))}; near misses ${list(r.nearMisses.map((n) => `${n.findingId}~${n.label}`))}`,
       `  misses ${list(r.misses.map((m) => `${m.label} ${m.kind}`))}`,
@@ -527,8 +529,10 @@ function scoreRun(dir: string, labels: Labels, adjudication: Adjudication): RunS
           }
         : { label: l.id, kind: "triage", reason: "no iterated hypothesis on a slice reaching it for its attack focus" };
     });
+  // Only hypotheses the scan itself cut short count; ones the user stopped or redirected are left out.
+  const steered = iterated.filter((h) => STEERED.has(h.stopReason ?? ""));
   const underPassed = iterated
-    .filter((h) => h.passes < MIN_PASSES)
+    .filter((h) => h.passes < MIN_PASSES && !steered.includes(h))
     .map((h) => ({ hypothesisId: h.hypothesisId, passes: h.passes }));
 
   // Adjudication: a hit needs its root cause named; every other finding needs a call; all need cited reasoning.
@@ -591,6 +595,7 @@ function scoreRun(dir: string, labels: Labels, adjudication: Adjudication): RunS
     role,
     valid: underPassed.length === 0,
     underPassed,
+    steeredExcluded: steered.length,
     hits,
     nearMisses,
     hitBeforeVerifier,
@@ -650,15 +655,20 @@ interface IteratedHypothesis {
   attackFocus: string;
   entryPoints: string[];
   passes: number;
+  // The iteration.stopped reason; null if never started.
+  stopReason: string | null;
 }
+
+// Stop reasons that mean the companion driver ended the hypothesis.
+const STEERED = new Set(["user-stopped", "user-redirected"]);
 
 // Every hypothesis chosen for iteration, with its slice's entry points and the passes it got (0 if never started).
 function iteratedHypotheses(events: Array<ScanEvent<any>>): IteratedHypothesis[] {
   const entryPoints = new Map<string, string[]>();
-  const passes = new Map<string, number>();
+  const stops = new Map<string, { passes: number; reason: string }>();
   for (const e of events) {
     if (e.type === "recon.slice" && e.data.kept) entryPoints.set(e.data.sliceId, e.data.entryPoints ?? []);
-    if (e.type === "iteration.stopped") passes.set(e.data.hypothesisId, e.data.passes);
+    if (e.type === "iteration.stopped") stops.set(e.data.hypothesisId, e.data);
   }
   return events
     .filter((e) => e.type === "iteration.decision" && e.data.iterate)
@@ -666,7 +676,8 @@ function iteratedHypotheses(events: Array<ScanEvent<any>>): IteratedHypothesis[]
       hypothesisId: e.data.hypothesisId,
       attackFocus: e.data.attackFocus,
       entryPoints: entryPoints.get(e.data.sliceId) ?? [],
-      passes: passes.get(e.data.hypothesisId) ?? 0,
+      passes: stops.get(e.data.hypothesisId)?.passes ?? 0,
+      stopReason: stops.get(e.data.hypothesisId)?.reason ?? null,
     }));
 }
 

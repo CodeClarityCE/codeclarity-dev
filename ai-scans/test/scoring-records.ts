@@ -30,6 +30,8 @@ export interface HypothesisSpec {
   iterate?: boolean;
   // Passes done; no iteration.stopped event when undefined.
   passes?: number;
+  // The iteration.stopped reason; pass-max when undefined.
+  stopReason?: string;
 }
 
 export interface RunSpec {
@@ -100,7 +102,11 @@ export async function writeRun(spec: RunSpec, recordsDir = tempDir("ai-scans-sco
     });
   for (const h of hypotheses)
     if (h.passes !== undefined)
-      await record.append("iteration.stopped", { hypothesisId: h.id, reason: "pass-max", passes: h.passes });
+      await record.append("iteration.stopped", {
+        hypothesisId: h.id,
+        reason: h.stopReason ?? "pass-max",
+        passes: h.passes,
+      });
   for (const minutes of spec.checkpointMinutes ?? [])
     await record.append("checkpoint", { kind: "findings", timeSpentMs: minutes * 60_000 });
   if (spec.stopped) await record.append("scan.stopped", { reason: spec.stopped });
