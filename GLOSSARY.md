@@ -277,3 +277,45 @@ _Avoid_: Snapshot (that is a dated restore), backup
 **Dump manifest**:
 The file next to a knowledge dump that records what it holds and the SHA-256 of every file a restore must verify.
 _Avoid_: Metadata, index
+
+### AI scans
+
+**AI scan**:
+One hunt by a language model for new vulnerabilities in a project's own code, over one target with one frozen scan configuration, which a user can steer as it runs.
+_Avoid_: AI analysis (an analysis runs an analyzer), lab, audit (that is the audit log), LLM scan
+
+**Pass**:
+One round of probes over the hypotheses an AI scan has chosen to iterate on; a scan repeats passes because a finding can appear in only one of them.
+_Avoid_: Iteration, run, attempt
+
+**Probe**:
+One model run within an AI scan, such as the triage of one slice, one try at one hypothesis, or the verification of one finding.
+_Avoid_: Call, request, query, job
+
+**Slice**:
+A part of an AI scan's target that one probe reads first, such as an entry point and the code it reaches.
+_Avoid_: Chunk, partition, shard
+
+**Attack focus**:
+The kind of vulnerability a probe or hypothesis is about, from a fixed catalog of bug classes, or none when it hunts for any.
+_Avoid_: Bug class, rule, check
+
+**Hypothesis**:
+A suspected vulnerability in one slice, with an attack focus and a reason, that can earn repeated probes.
+_Avoid_: Lead, candidate, suspicion (a finding is what a probe reports)
+
+**Guidance**:
+What a user tells an AI scan while it runs, attached to a slice, hypothesis or finding; unlike the scan configuration, it is not frozen at the start.
+_Avoid_: Hint, feedback, instruction
+
+**Scan configuration**:
+Everything that decides what an AI scan does, frozen when it starts: target, source state, model and endpoint, parameters, prompts, attack focus catalog and iteration limits.
+_Avoid_: Settings, profile, preset
+
+**Scan record**:
+Everything one AI scan recorded, in order and unaltered: its scan configuration, source state, every probe as sent and received, every user action and every result, enough to replay the scan and reach the same findings.
+_Avoid_: Audit log (that is an organization's record of who did what), trace, transcript
+
+**Source state**:
+The exact code an AI scan read: a commit, plus any diff on top of it.
+_Avoid_: Version, snapshot (that is a point in an experiment's grid)
