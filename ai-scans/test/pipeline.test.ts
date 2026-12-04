@@ -1,88 +1,29 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { unattendedDriver } from "../src/drivers/unattended.ts";
-import type { ModelRequest } from "../src/endpoint.ts";
-import type { FakeReply } from "../src/endpoints/fake.ts";
-import { scriptedEndpoint, toolUse } from "../src/endpoints/fake.ts";
 import type { ScanInput } from "../src/scan.ts";
 import type { Verifier } from "../src/stages/verifier.ts";
 import { lineage } from "../src/lineage.ts";
 import { replayScan } from "../src/replay.ts";
-import { runScan } from "../src/scan.ts";
-import { LOGIN_TS, makeArchive, readRecord, smokeConfig, tempDir, unattendedConfig, validFinding } from "./helpers.ts";
+import { readRecord, refutingVerifier, smokeConfig, tempDir, unattendedConfig, validFinding } from "./helpers.ts";
+import type { Reply, Stages } from "./staged.ts";
+import {
+  fakeSemgrep,
+  findings,
+  h,
+  hypotheses,
+  LOGIN,
+  promptOf,
+  report,
+  scan,
+  SEARCH,
+  slice,
+  slices,
+} from "./staged.ts";
 
 const CLI = join(import.meta.dirname, "..", "src", "cli.ts");
-
-type Reply = FakeReply | null;
-interface Stages {
-  recon?: () => Reply;
-  triage?: (sliceId: string) => Reply;
-  // pass counts from 1 for each hypothesis.
-  iteration?: (hypothesisId: string, pass: number, attackFocus: string) => Reply;
-}
-
-const report = (tool: string, input: unknown): FakeReply => ({
-  content: [toolUse(tool, input)],
-  stopReason: "tool_use",
-});
-const slices = (list: unknown[]) => report("report_slices", { slices: list, observations: [] });
-const hypotheses = (list: unknown[]) => report("report_hypotheses", { hypotheses: list, observations: [] });
-const findings = (list: unknown[]) => report("report_findings", { findings: list, observations: [] });
-
-const promptOf = (request: ModelRequest) => {
-  const block = request.messages[0].content[0];
-  return block.type === "text" ? block.text : "";
-};
-
-// A fake model that answers by stage: the report tool offered says which stage asks.
-function stagedModel(stages: Stages) {
-  return scriptedEndpoint({
-    replies: (request) => {
-      const tools = request.tools.map((t) => t.name);
-      const prompt = promptOf(request);
-      let reply: Reply | undefined;
-      if (tools.includes("report_slices")) reply = stages.recon?.();
-      else if (tools.includes("report_hypotheses")) reply = stages.triage?.(prompt.match(/Slice (S\d+)/)![1]);
-      else {
-        const h = prompt.match(/Hypothesis (H\d+)/)![1];
-        const pass = Number(prompt.match(/Pass (\d+)/)![1]);
-        const focus = prompt.match(/Attack focus: (\S+)/)![1];
-        reply = stages.iteration?.(h, pass, focus);
-      }
-      if (!reply) throw new Error(`no scripted reply for: ${prompt.slice(0, 200)}`);
-      return reply;
-    },
-  });
-}
-
-const ARCHIVE_FILES = { "routes/login.ts": LOGIN_TS, "routes/search.ts": "export const x = 1\n" };
-
-async function scan(stages: Stages, overrides: Partial<ScanInput> = {}) {
-  const endpoint = stagedModel(stages);
-  const result = await runScan({
-    configuration: unattendedConfig(),
-    archive: makeArchive(ARCHIVE_FILES),
-    endpoint,
-    driver: unattendedDriver(),
-    recordsDir: tempDir(),
-    ...overrides,
-  });
-  const record = readRecord(result.recordDir);
-  const ofType = (type: string) => record.events.filter((e) => e.type === type).map((e) => e.data);
-  return { result, record, ofType, endpoint };
-}
-
-const slice = (title: string, rank: number, entryPoints = ["routes/login.ts"]) => ({
-  title,
-  entryPoints,
-  description: `${title} description`,
-  rank,
-  reason: `${title} takes request input`,
-});
 
 test("recon ranks the proposed slices and keeps the top 8; triage probes each kept slice with the open focus", async () => {
   // Ten slices proposed out of rank order.
@@ -109,14 +50,6 @@ test("recon ranks the proposed slices and keeps the top 8; triage probes each ke
   assert.equal(ofType("probe.started").filter((p) => p.kind === "iteration").length, 0);
   assert.deepEqual(result.findings, []);
 });
-
-const LOGIN = { id: "S1", title: "Login", entryPoints: ["routes/login.ts"], description: "POST /rest/user/login" };
-const SEARCH = {
-  id: "S2",
-  title: "Search",
-  entryPoints: ["routes/search.ts"],
-  description: "GET /rest/products/search",
-};
 
 test("a given slice list skips recon and is kept whole, past the top-N cut", async () => {
   const { ofType } = await scan(
@@ -155,58 +88,6 @@ test("a restricted slice list scans only the slices it names", async () => {
     ofType("probe.started").map((p) => p.sliceId),
     ["S2"],
   );
-});
-
-// Pinned tools that are never run: the fake runner answers Semgrep with a taint result on the login route.
-function fakeSemgrep() {
-  const rules = tempDir();
-  mkdirSync(join(rules, "javascript"), { recursive: true });
-  writeFileSync(
-    join(rules, "javascript", "tainted-sql-string.yaml"),
-    "rules:\n  - id: tainted-sql-string\n    mode: taint\n    message: user input in SQL\n  - id: sql-pattern\n    message: raw query\n",
-  );
-  const tools = {
-    bwrap: "/nonexistent/bwrap",
-    ripgrep: { version: "0", sha256: "0", bin: "/nonexistent/rg" },
-    semgrep: {
-      version: "0",
-      sha256: "0",
-      dir: "/nonexistent",
-      uname: "/nonexistent",
-      caBundle: "/nonexistent",
-      rules: { repository: "x", commit: "0", archiveSha256: "0", folders: [], dir: rules, ruleSetSha256: "0" },
-    },
-  };
-  const result = (check_id: string, cwe: string) => ({
-    check_id,
-    path: "/src/routes/login.ts",
-    start: { line: 5 },
-    end: { line: 5 },
-    extra: {
-      message: "user input reaches a SQL query",
-      severity: "ERROR",
-      metadata: { cwe: [`${cwe}: SQL Injection`] },
-    },
-  });
-  const toolRunner = async (spec: { argv: string[] }) => ({
-    status: 0,
-    stdout: JSON.stringify({
-      results:
-        spec.argv.at(-1) === "/src/routes/login.ts"
-          ? [result("tainted-sql-string", "CWE-89"), result("sql-pattern", "CWE-89")]
-          : [],
-    }),
-    stderr: "",
-    stdoutCapped: false,
-    timedOut: false,
-  });
-  return { tools, toolRunner };
-}
-
-const h = (attackFocus: string, likelihood: number) => ({
-  attackFocus,
-  likelihood,
-  reason: `${attackFocus} looks reachable`,
 });
 
 test("only strong hypotheses are iterated: likelihood above the threshold, or a Semgrep taint finding for that slice and focus", async () => {
@@ -294,7 +175,7 @@ test("a restricted list naming an unknown slice is refused before the scan start
 // The login SQLi, moved to another line so it counts as a different place.
 const at = (line: number) => ({ ...validFinding, startLine: line, endLine: line });
 
-// One strong injection hypothesis on the login slice; `iteration` answers its passes.
+// One strong injection hypothesis on the login slice; `iteration` answers its passes. No verifier probes unless given.
 async function iterateOne(
   iteration: (pass: number) => Reply,
   passes: { passMin?: number; passMax?: number },
@@ -307,6 +188,7 @@ async function iterateOne(
         slices: [LOGIN],
         iteration: { ...unattendedConfig().iteration, ...passes },
       }),
+      verifier: refutingVerifier,
       ...overrides,
     },
   );
@@ -314,8 +196,8 @@ async function iterateOne(
 
 const acceptsSqlInjection: Verifier = {
   name: "test verifier",
-  async verdict(_h, f) {
-    return { findingId: f.id, accepted: f.cwe === "CWE-89", reason: "test verdict" };
+  async verdict(_ctx, _h, f) {
+    return { findingId: f.id, accepted: f.cwe === "CWE-89", reason: "test verdict", probeId: null, sourceToSink: [] };
   },
 };
 
@@ -326,20 +208,19 @@ test("a hypothesis stops when the verifier accepts one of its findings", async (
     { verifier: acceptsSqlInjection },
   );
   assert.deepEqual(ofType("verifier.verdict"), [
-    { hypothesisId: "H1", verifier: "test verifier", findingId: "P2-F1", accepted: true, reason: "test verdict" },
+    {
+      hypothesisId: "H1",
+      verifier: "test verifier",
+      findingId: "P2-F1",
+      accepted: true,
+      reason: "test verdict",
+      probeId: null,
+      sourceToSink: [],
+    },
   ]);
   assert.deepEqual(ofType("iteration.stopped"), [
     { hypothesisId: "H1", reason: "verifier-accepted", passes: 1, newFindings: ["P2-F1"] },
   ]);
-});
-
-test("until the verifier is built, the stub accepts nothing and says so", async () => {
-  const { ofType } = await iterateOne(() => findings([validFinding]), { passMax: 2 });
-  const verdicts = ofType("verifier.verdict");
-  assert.equal(verdicts.length, 1);
-  assert.equal(verdicts[0].verifier, "stub");
-  assert.equal(verdicts[0].accepted, false);
-  assert.equal(ofType("iteration.stopped")[0].reason, "pass-max");
 });
 
 test("a hypothesis stops after 3 passes in a row add nothing new; a finding within 10 lines is not new", async () => {
@@ -455,7 +336,7 @@ const fullScan: Stages = {
   iteration: (hypothesisId, pass) => (hypothesisId === "H1" && pass === 1 ? findings([validFinding]) : findings([])),
 };
 
-test("smoke mode without a given slice goes through recon, triage and one pass on the strongest hypothesis", async () => {
+test("smoke mode without a given slice goes through recon, triage, one pass on the strongest hypothesis and the verifier", async () => {
   const { attackFocus: _f, ...smoke } = smokeConfig();
   const { result, ofType } = await scan(
     {
@@ -471,6 +352,7 @@ test("smoke mode without a given slice goes through recon, triage and one pass o
       ["recon", null, null],
       ["triage", "S1", "open"],
       ["iteration", "S1", "injection"],
+      ["verifier", "S1", "injection"],
     ],
   );
   assert.deepEqual(
@@ -547,6 +429,9 @@ test("every finding, hypothesis and slice of a full scan walks back to recon thr
     steps.map((s) => [s.kind, s.type]),
     [
       ["finding", "scan.finished"],
+      ["verdict", "verifier.verdict"],
+      ["probe", "probe.started"],
+      ["citation", "citation.check"],
       ["probe", "probe.finished"],
       ["probe", "probe.started"],
       ["hypothesis", "hypothesis"],
@@ -556,10 +441,10 @@ test("every finding, hypothesis and slice of a full scan walks back to recon thr
       ["scan", "scan.started"],
     ],
   );
-  assert.match(steps[3].summary, /H1 injection \(triage, likelihood 0\.9\)/);
-  assert.match(steps[4].summary, /P2 triage probe/);
-  assert.match(steps[5].summary, /S1 Login/);
-  assert.match(steps[6].summary, /P1 recon probe/);
+  assert.match(steps[6].summary, /H1 injection \(triage, likelihood 0\.9\)/);
+  assert.match(steps[7].summary, /P2 triage probe/);
+  assert.match(steps[8].summary, /S1 Login/);
+  assert.match(steps[9].summary, /P1 recon probe/);
 
   // Each hypothesis names its triage probe and slice; each slice names the recon probe.
   const started = new Map(ofType("probe.started").map((p) => [p.probeId, p]));

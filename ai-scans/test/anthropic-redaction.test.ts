@@ -6,7 +6,7 @@ import { unattendedDriver } from "../src/drivers/unattended.ts";
 import { anthropicEndpoint } from "../src/endpoints/anthropic.ts";
 import { scriptedEndpoint, toolUse } from "../src/endpoints/fake.ts";
 import { runScan } from "../src/scan.ts";
-import { LOGIN_TS, makeArchive, readRecord, smokeConfig, tempDir, validFinding } from "./helpers.ts";
+import { LOGIN_TS, makeArchive, readRecord, refutingVerifier, smokeConfig, tempDir, validFinding } from "./helpers.ts";
 
 // Built at run time so no token-shaped literal sits in the source.
 const API_KEY = ["sk", "ant", "api03", "test", "x".repeat(24)].join("-");
@@ -81,6 +81,7 @@ test("the Anthropic adapter records exactly the body it sent, with keys and auth
   });
 
   const result = await runScan({
+    verifier: refutingVerifier,
     configuration: config,
     archive,
     endpoint,
@@ -150,6 +151,7 @@ test("auth headers from any endpoint are redacted in the scan record", async () 
     replies: [{ content: [toolUse("report_findings", { findings: [], observations: [] })], stopReason: "tool_use" }],
   });
   const result = await runScan({
+    verifier: refutingVerifier,
     configuration: smokeConfig(),
     archive: makeArchive({ "routes/login.ts": LOGIN_TS }),
     endpoint,

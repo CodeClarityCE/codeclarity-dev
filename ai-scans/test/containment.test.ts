@@ -6,7 +6,15 @@ import { test } from "node:test";
 import { unattendedDriver } from "../src/drivers/unattended.ts";
 import { scriptedEndpoint, toolUse } from "../src/endpoints/fake.ts";
 import { runScan } from "../src/scan.ts";
-import { LOGIN_TS, makeArchive, readRecord, sandboxedTools, smokeConfig, tempDir } from "./helpers.ts";
+import {
+  LOGIN_TS,
+  makeArchive,
+  readRecord,
+  refutingVerifier,
+  sandboxedTools,
+  smokeConfig,
+  tempDir,
+} from "./helpers.ts";
 
 const SENTINEL = "OUTSIDE-THE-ARCHIVE-SENTINEL-7f3a";
 
@@ -43,6 +51,7 @@ test("paths outside the archive, and symlinks pointing outside it, are refused a
   });
 
   const result = await runScan({
+    verifier: refutingVerifier,
     configuration: smokeConfig(),
     archive,
     endpoint,
@@ -115,6 +124,7 @@ test("a tool result naming a file outside the archive is a containment failure: 
     },
   };
   const result = await runScan({
+    verifier: refutingVerifier,
     configuration: smokeConfig(),
     archive,
     endpoint,
@@ -177,6 +187,7 @@ test(
       ],
     });
     const result = await runScan({
+      verifier: refutingVerifier,
       configuration: smokeConfig({ limits: { maxToolTurnsPerProbe: 10, toolResultMaxBytes: 4096 } }),
       archive,
       endpoint,

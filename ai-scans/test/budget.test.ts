@@ -5,7 +5,7 @@ import { unattendedDriver } from "../src/drivers/unattended.ts";
 import type { FakeReply } from "../src/endpoints/fake.ts";
 import { scriptedEndpoint, toolUse } from "../src/endpoints/fake.ts";
 import { runScan } from "../src/scan.ts";
-import { LOGIN_TS, makeArchive, readRecord, smokeConfig, tempDir, validFinding } from "./helpers.ts";
+import { LOGIN_TS, makeArchive, readRecord, refutingVerifier, smokeConfig, tempDir, validFinding } from "./helpers.ts";
 
 const report = (): FakeReply => ({
   content: [toolUse("report_findings", { findings: [validFinding], observations: [] })],
@@ -17,6 +17,7 @@ const report = (): FakeReply => ({
 test("a scan whose next probe could pass its per-run cap stops before the probe and records why", async () => {
   const endpoint = scriptedEndpoint({ replies: [report()] });
   const result = await runScan({
+    verifier: refutingVerifier,
     configuration: smokeConfig({ budget: { runCapUsd: 10, probeReserveUsd: 12, hostedTotalCapUsd: 200 } }),
     archive: makeArchive({ "routes/login.ts": LOGIN_TS }),
     endpoint,
@@ -41,6 +42,7 @@ test("a scan stops at the shared hosted total, counting the spend in earlier sca
 
   // The first scan spends $4 of the $5 total.
   const first = await runScan({
+    verifier: refutingVerifier,
     configuration,
     archive,
     endpoint: scriptedEndpoint({ replies: [report()] }),
@@ -52,7 +54,14 @@ test("a scan stops at the shared hosted total, counting the spend in earlier sca
 
   // The second has $1 left, less than one probe's reserve.
   const endpoint = scriptedEndpoint({ replies: [report()] });
-  const second = await runScan({ configuration, archive, endpoint, driver: unattendedDriver(), recordsDir });
+  const second = await runScan({
+    verifier: refutingVerifier,
+    configuration,
+    archive,
+    endpoint,
+    driver: unattendedDriver(),
+    recordsDir,
+  });
   assert.equal(endpoint.requests.length, 0);
   assert.equal(second.stopped?.reason, "hosted-total-cap");
   const stopped = readRecord(second.recordDir).events.find((e) => e.type === "scan.stopped")!;
@@ -67,6 +76,7 @@ test("a scan past its wall-clock cap stops before the next probe and records why
   const now = () => new Date(Date.UTC(2026, 11, 4, hour++));
   const endpoint = scriptedEndpoint({ replies: [report()] });
   const result = await runScan({
+    verifier: refutingVerifier,
     configuration: smokeConfig({
       budget: { runCapUsd: 10, probeReserveUsd: 2, hostedTotalCapUsd: 200, wallClockHours: 1 },
     }),
@@ -86,6 +96,7 @@ test("a scan past its wall-clock cap stops before the next probe and records why
 test("the running total of spend and probes is reported during the scan", async () => {
   const seen: Array<{ runSpendUsd: number; hostedSpendUsd: number; probes: number }> = [];
   await runScan({
+    verifier: refutingVerifier,
     configuration: smokeConfig(),
     archive: makeArchive({ "routes/login.ts": LOGIN_TS }),
     endpoint: scriptedEndpoint({
@@ -119,6 +130,7 @@ test("inside a probe, a model call that could pass the cap is not made; the prob
     ],
   });
   const result = await runScan({
+    verifier: refutingVerifier,
     configuration: smokeConfig({ budget: { runCapUsd: 10, probeReserveUsd: 2, hostedTotalCapUsd: 200 } }),
     archive: makeArchive({ "routes/login.ts": LOGIN_TS }),
     endpoint,

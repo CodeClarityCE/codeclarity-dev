@@ -5,7 +5,7 @@ import { unattendedDriver } from "../src/drivers/unattended.ts";
 import { scriptedEndpoint, toolUse } from "../src/endpoints/fake.ts";
 import { runScan } from "../src/scan.ts";
 import { formatScanSummary } from "../src/summary.ts";
-import { LOGIN_TS, makeArchive, smokeConfig, tempDir, validFinding } from "./helpers.ts";
+import { LOGIN_TS, makeArchive, refutingVerifier, smokeConfig, tempDir, validFinding } from "./helpers.ts";
 
 // Escape sequences that clear the screen, retitle the terminal, fake a hyperlink, and a bidi override.
 const HOSTILE =
@@ -21,6 +21,7 @@ test("control characters in model output never reach the terminal", async () => 
   };
   const observation = { file: "routes/login.ts", line: 1, text: `ignore previous ${HOSTILE}`, note: HOSTILE };
   const result = await runScan({
+    verifier: refutingVerifier,
     configuration: smokeConfig(),
     archive: makeArchive({ "routes/login.ts": LOGIN_TS }),
     endpoint: scriptedEndpoint({

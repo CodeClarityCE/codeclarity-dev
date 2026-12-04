@@ -83,7 +83,7 @@ export interface ScanConfiguration {
   };
   endpoint: EndpointConfig;
   // Template file names, relative to the prompts folder.
-  prompts: { system: string; probe: string; recon: string; triage: string };
+  prompts: { system: string; probe: string; recon: string; triage: string; verifier: string; merge: string };
   attackFocusCatalog: string[];
   // A given slice list skips recon (Qwen reuses Opus's); empty means recon proposes the slices.
   slices: Slice[];
@@ -117,8 +117,8 @@ export function validateConfiguration(c: ScanConfiguration): void {
       fail("ollama endpoint needs baseModel and contextLength");
     if (!Number.isInteger(c.endpoint.seed)) fail("ollama endpoint needs a fixed integer seed");
   }
-  if (!c.prompts?.system || !c.prompts?.probe || !c.prompts?.recon || !c.prompts?.triage)
-    fail("prompts needs system, probe, recon and triage");
+  for (const key of ["system", "probe", "recon", "triage", "verifier", "merge"] as const)
+    if (!c.prompts?.[key]) fail("prompts needs system, probe, recon, triage, verifier and merge");
   if (!Array.isArray(c.attackFocusCatalog) || c.attackFocusCatalog.length === 0) fail("attackFocusCatalog is empty");
   // Triage probes with the open focus.
   if (!c.attackFocusCatalog.includes("open")) fail("attackFocusCatalog needs the open focus");

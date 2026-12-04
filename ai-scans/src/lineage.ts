@@ -1,10 +1,11 @@
-// Lineage: walks a finding back through its probe, hypothesis and slice to the first event of the scan record.
+// Lineage: walks a finding back through its verdict, citation check, merges, probe, hypothesis and slice to the
+// first event of the scan record.
 
 import { readScanRecord } from "./record.ts";
 import type { ScanEvent } from "./record.ts";
 
 export interface LineageStep {
-  kind: "finding" | "probe" | "hypothesis" | "slice" | "scan";
+  kind: "finding" | "verdict" | "citation" | "merge" | "probe" | "hypothesis" | "slice" | "scan";
   // Event the step comes from; null when it comes from the scan configuration in scan.json.
   seq: number | null;
   type: string;
@@ -29,6 +30,30 @@ export function lineage(recordDir: string, findingId: string): LineageStep[] {
   const steps = [
     step("finding", found, `${finding.id} ${finding.severity} ${finding.cwe} ${finding.file}:${finding.startLine}`),
   ];
+
+  // After iteration: the finding's verdict and verifier probe, its citation check, then the merges it took part in.
+  const verdict = events.find((e) => e.type === "verifier.verdict" && e.data?.findingId === findingId);
+  if (verdict) {
+    const v = verdict.data;
+    const said = v.accepted ? "accepted" : "not accepted";
+    steps.push(step("verdict", verdict, `${findingId} ${said} by the ${v.verifier} verifier: ${v.reason}`));
+    const started = v.probeId && events.find((e) => e.type === "probe.started" && e.data?.probeId === v.probeId);
+    if (started) steps.push(step("probe", started, `${v.probeId} verifier probe`));
+  }
+  const citations = events.find((e) => e.type === "citation.check" && e.data?.findingId === findingId);
+  if (citations) {
+    const flags: Array<{ flag: string }> = citations.data.flags;
+    const summary = flags.length
+      ? `${flags.length} citation flags: ${flags.map((f) => f.flag).join(", ")}`
+      : `no citation flags on ${citations.data.citations} citations`;
+    steps.push(step("citation", citations, summary));
+  }
+  for (const m of events.filter(
+    (e) => e.type === "merge.decision" && (e.data.keptId === findingId || e.data.mergedIds.includes(findingId)),
+  ))
+    steps.push(
+      step("merge", m, `${m.data.by} merge: ${m.data.mergedIds.join(", ")} into ${m.data.keptId} (${m.data.reason})`),
+    );
 
   const byProbe = (type: string) => events.find((e) => e.type === type && e.data?.probeId === finding.probeId);
   const probeFinished = byProbe("probe.finished");

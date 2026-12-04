@@ -7,7 +7,7 @@ import { unattendedDriver } from "../src/drivers/unattended.ts";
 import { scriptedEndpoint, toolUse } from "../src/endpoints/fake.ts";
 import { lineage } from "../src/lineage.ts";
 import { runScan } from "../src/scan.ts";
-import { LOGIN_TS, makeArchive, smokeConfig, tempDir, validFinding } from "./helpers.ts";
+import { LOGIN_TS, makeArchive, refutingVerifier, smokeConfig, tempDir, validFinding } from "./helpers.ts";
 
 const CLI = join(import.meta.dirname, "..", "src", "cli.ts");
 
@@ -22,6 +22,7 @@ async function recordFakeScan() {
     ],
   });
   return runScan({
+    verifier: refutingVerifier,
     configuration: smokeConfig(),
     archive,
     endpoint,
@@ -30,13 +31,15 @@ async function recordFakeScan() {
   });
 }
 
-test("lineage walks a smoke finding back through its probe, hypothesis and given slice to the first event", async () => {
+test("lineage walks a smoke finding back through its verdict, citation check, probe, hypothesis and given slice to the first event", async () => {
   const { recordDir } = await recordFakeScan();
   const steps = lineage(recordDir, "P1-F1");
   assert.deepEqual(
     steps.map((s) => [s.kind, s.seq]),
     [
-      ["finding", 10],
+      ["finding", 12],
+      ["verdict", 7],
+      ["citation", 10],
       ["probe", 6],
       ["probe", 4],
       ["hypothesis", 2],
@@ -45,8 +48,8 @@ test("lineage walks a smoke finding back through its probe, hypothesis and given
     ],
   );
   assert.match(steps[0].summary, /CWE-89/);
-  assert.match(steps[3].summary, /H1 injection \(given\)/);
-  assert.match(steps[4].summary, /S1 Login route/);
+  assert.match(steps[5].summary, /H1 injection \(given\)/);
+  assert.match(steps[6].summary, /S1 Login route/);
 });
 
 test("lineage of an unknown finding fails", async () => {
@@ -72,5 +75,5 @@ test("the lineage and replay commands print the chain and the replayed findings"
 
   const verified = spawnSync(process.execPath, [CLI, "verify", "--record", recordDir], { encoding: "utf8" });
   assert.equal(verified.status, 0, verified.stderr);
-  assert.match(verified.stdout, /hash chain intact: scan\.json and 11 events/);
+  assert.match(verified.stdout, /hash chain intact: scan\.json and 13 events/);
 });

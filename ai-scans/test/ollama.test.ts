@@ -5,7 +5,7 @@ import type { OllamaEndpointConfig } from "../src/config.ts";
 import { unattendedDriver } from "../src/drivers/unattended.ts";
 import { ollamaEndpoint } from "../src/endpoints/ollama.ts";
 import { runScan } from "../src/scan.ts";
-import { LOGIN_TS, makeArchive, readRecord, smokeConfig, tempDir, validFinding } from "./helpers.ts";
+import { LOGIN_TS, makeArchive, readRecord, refutingVerifier, smokeConfig, tempDir, validFinding } from "./helpers.ts";
 
 const OLLAMA: OllamaEndpointConfig = {
   provider: "ollama",
@@ -119,6 +119,7 @@ test("a Qwen smoke scan through Ollama pins every setting in the header and repo
   ]);
   const endpoint = await ollamaEndpoint(OLLAMA, { fetch: ollama.fetch });
   const result = await runScan({
+    verifier: refutingVerifier,
     configuration: qwenConfig(),
     archive: makeArchive({ "routes/login.ts": LOGIN_TS }),
     endpoint,
@@ -194,6 +195,7 @@ test("tool call arguments that are not JSON make the report malformed after the 
   const ollama = fakeOllama([broken, broken]);
   const endpoint = await ollamaEndpoint(OLLAMA, { fetch: ollama.fetch });
   const result = await runScan({
+    verifier: refutingVerifier,
     configuration: qwenConfig(),
     archive: makeArchive({ "routes/login.ts": LOGIN_TS }),
     endpoint,
@@ -220,6 +222,7 @@ test("a served context smaller than configured is recorded, so the scan record s
   );
   const endpoint = await ollamaEndpoint(OLLAMA, { fetch: ollama.fetch });
   const result = await runScan({
+    verifier: refutingVerifier,
     configuration: qwenConfig(),
     archive: makeArchive({ "routes/login.ts": LOGIN_TS }),
     endpoint,

@@ -1,10 +1,10 @@
 // What a probe ends with: one report tool per stage (slices for recon, hypotheses for triage, findings otherwise).
 
 import type { ToolDefinition } from "./endpoint.ts";
-import type { Observation, ReportedFinding } from "./findings.ts";
+import type { Observation, ReportedFinding, SourceToSinkStep } from "./findings.ts";
 import { parseReport, reportToolDefinition } from "./findings.ts";
 
-export type ReportKey = "findings" | "slices" | "hypotheses";
+export type ReportKey = "findings" | "slices" | "hypotheses" | "verdict" | "merges";
 
 export type Parsed<T> = { ok: true; items: T[]; observations: Observation[] } | { ok: false; errors: string[] };
 
@@ -172,5 +172,122 @@ export function hypothesesReport(catalog: string[]): ReportSpec<ProposedHypothes
         if (typeof h.likelihood !== "number" || !(h.likelihood >= 0 && h.likelihood <= 1))
           errors.push(`${at}.likelihood`);
       }),
+  };
+}
+
+// The verifier's answer: confirmed only with the source-to-sink path it traced.
+export interface ProposedVerdict {
+  verdict: "confirmed" | "refuted";
+  reason: string;
+  sourceToSink: SourceToSinkStep[];
+}
+
+export const VERDICT_TOOL = "report_verdict";
+
+const STEP_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["file", "line", "description"],
+  properties: { file: { type: "string" }, line: { type: "integer" }, description: { type: "string" } },
+};
+
+export function verdictReport(): ReportSpec<ProposedVerdict> {
+  return {
+    key: "verdict",
+    definition: {
+      name: VERDICT_TOOL,
+      description:
+        "Finish verification with your verdict on the finding: confirmed (with every source-to-sink step, file and line, that you read) or refuted (with the reason it is not exploitable)." +
+        OBSERVATIONS_TEXT,
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["verdict", "reason", "sourceToSink", "observations"],
+        properties: {
+          verdict: { type: "string", enum: ["confirmed", "refuted"] },
+          reason: { type: "string" },
+          sourceToSink: { type: "array", items: STEP_SCHEMA },
+          observations: OBSERVATIONS_SCHEMA,
+        },
+      },
+    },
+    parse(input) {
+      if (!isObject(input)) return { ok: false, errors: ["report is not an object"] };
+      const errors: string[] = [];
+      if (input.verdict !== "confirmed" && input.verdict !== "refuted") errors.push("verdict");
+      if (!isText(input.reason)) errors.push("reason");
+      const steps = input.sourceToSink;
+      if (!Array.isArray(steps)) errors.push("sourceToSink is not an array");
+      else {
+        steps.forEach((s, i) => {
+          if (!isObject(s) || !isText(s.file) || !Number.isInteger(s.line) || !isText(s.description))
+            errors.push(`sourceToSink[${i}]`);
+        });
+        // A confirmation must cite the path.
+        if (input.verdict === "confirmed" && steps.length === 0)
+          errors.push("sourceToSink is empty for a confirmation");
+      }
+      const observations = parseList<never>({ items: [], observations: input.observations }, "items", () => {});
+      if (!observations.ok) errors.push(...observations.errors);
+      if (errors.length || !observations.ok) return { ok: false, errors };
+      const verdict = { verdict: input.verdict, reason: input.reason, sourceToSink: steps } as ProposedVerdict;
+      return { ok: true, items: [verdict], observations: observations.observations };
+    },
+  };
+}
+
+// A model merge: findings the model judged to share one root cause.
+export interface ProposedMerge {
+  findingIds: string[];
+  rootCause: string;
+}
+
+export const MERGES_TOOL = "report_merges";
+
+export function mergesReport(findingIds: string[]): ReportSpec<ProposedMerge> {
+  return {
+    key: "merges",
+    definition: {
+      name: MERGES_TOOL,
+      description:
+        "Finish by reporting each group of findings that share one root cause (one fix removes them all), with that root cause. Leave out findings that stand alone; an empty list is allowed." +
+        OBSERVATIONS_TEXT,
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["merges", "observations"],
+        properties: {
+          merges: {
+            type: "array",
+            items: {
+              type: "object",
+              additionalProperties: false,
+              required: ["findingIds", "rootCause"],
+              properties: {
+                findingIds: { type: "array", items: { type: "string", enum: findingIds } },
+                rootCause: { type: "string" },
+              },
+            },
+          },
+          observations: OBSERVATIONS_SCHEMA,
+        },
+      },
+    },
+    parse(input) {
+      const seen = new Set<string>();
+      return parseList<ProposedMerge>(input, "merges", (m, at, errors) => {
+        const ids = m.findingIds;
+        if (!Array.isArray(ids) || ids.length < 2) {
+          errors.push(`${at}.findingIds needs at least two ids`);
+          return;
+        }
+        for (const id of ids) {
+          if (!findingIds.includes(id as string)) errors.push(`${at}.findingIds names unknown finding ${id}`);
+          else if (seen.has(id as string)) errors.push(`${at}.findingIds repeats ${id}`);
+          seen.add(id as string);
+        }
+        if (!isText(m.rootCause)) errors.push(`${at}.rootCause`);
+      });
+    },
   };
 }

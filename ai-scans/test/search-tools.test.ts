@@ -5,7 +5,15 @@ import { unattendedDriver } from "../src/drivers/unattended.ts";
 import { scriptedEndpoint, toolUse } from "../src/endpoints/fake.ts";
 import { replayScan } from "../src/replay.ts";
 import { runScan } from "../src/scan.ts";
-import { LOGIN_TS, makeArchive, readRecord, sandboxedTools, smokeConfig, tempDir } from "./helpers.ts";
+import {
+  LOGIN_TS,
+  makeArchive,
+  readRecord,
+  refutingVerifier,
+  sandboxedTools,
+  smokeConfig,
+  tempDir,
+} from "./helpers.ts";
 
 const tools = await sandboxedTools();
 const skip = tools ? false : "pinned ripgrep and Semgrep could not be installed (no network?)";
@@ -24,6 +32,7 @@ test(
       ],
     });
     const result = await runScan({
+      verifier: refutingVerifier,
       configuration: smokeConfig(),
       archive,
       endpoint,
@@ -75,6 +84,7 @@ test(
       replies: [{ content: [toolUse("semgrep_scan", { path: "." })], stopReason: "tool_use" }, report],
     });
     const result = await runScan({
+      verifier: refutingVerifier,
       configuration: smokeConfig(),
       archive,
       endpoint,
@@ -106,6 +116,7 @@ test("a scan that used the search tools replays from its record, pins included",
     ],
   });
   const original = await runScan({
+    verifier: refutingVerifier,
     configuration: smokeConfig(),
     archive,
     endpoint,

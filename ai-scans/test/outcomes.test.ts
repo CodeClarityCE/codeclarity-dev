@@ -8,10 +8,11 @@ import { unattendedDriver } from "../src/drivers/unattended.ts";
 import type { FakeReply } from "../src/endpoints/fake.ts";
 import { scriptedEndpoint, text, toolUse } from "../src/endpoints/fake.ts";
 import { runScan } from "../src/scan.ts";
-import { LOGIN_TS, makeArchive, readRecord, smokeConfig, tempDir, validFinding } from "./helpers.ts";
+import { LOGIN_TS, makeArchive, readRecord, refutingVerifier, smokeConfig, tempDir, validFinding } from "./helpers.ts";
 
 async function smokeWith(replies: FakeReply[]) {
   const result = await runScan({
+    verifier: refutingVerifier,
     configuration: smokeConfig(),
     archive: makeArchive({ "routes/login.ts": LOGIN_TS }),
     endpoint: scriptedEndpoint({ replies }),
@@ -53,6 +54,7 @@ test("two malformed responses give a malformed outcome, both recorded, and the r
     ],
   });
   const result = await runScan({
+    verifier: refutingVerifier,
     configuration: smokeConfig(),
     archive: makeArchive({ "routes/login.ts": LOGIN_TS }),
     endpoint,
@@ -109,6 +111,7 @@ test("a report with only observations has its own outcome, and observations are 
 test("the findings checkpoint lets the driver reject a finding, and records the decision", async () => {
   const driver = scriptedDriver([(cp) => ({ kind: "findings", rejected: [cp.findings[0].id] })]);
   const result = await runScan({
+    verifier: refutingVerifier,
     configuration: smokeConfig(),
     archive: makeArchive({ "routes/login.ts": LOGIN_TS }),
     endpoint: scriptedEndpoint({
@@ -135,6 +138,7 @@ test("scan records are refused inside a repository", async () => {
   const insideRepo = join(import.meta.dirname, "..", "records-should-not-exist");
   await assert.rejects(
     runScan({
+      verifier: refutingVerifier,
       configuration: smokeConfig(),
       archive: makeArchive({ "routes/login.ts": LOGIN_TS }),
       endpoint: scriptedEndpoint({ replies: [] }),
@@ -151,6 +155,7 @@ test("an archive that does not match the pinned sha256 is refused before any pro
   const config = smokeConfig();
   await assert.rejects(
     runScan({
+      verifier: refutingVerifier,
       configuration: { ...config, target: { ...config.target, archiveSha256: "0".repeat(64) } },
       archive: makeArchive({ "routes/login.ts": LOGIN_TS }),
       endpoint,

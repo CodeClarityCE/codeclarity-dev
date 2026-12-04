@@ -11,6 +11,7 @@ import type { ScanEvent } from "./record.ts";
 import { readScanRecord } from "./record.ts";
 import type { ScanResult, ScanSource } from "./scan.ts";
 import type { Verifier } from "./stages/verifier.ts";
+import { MODEL_VERIFIER } from "./stages/verifier.ts";
 import { runScan } from "./scan.ts";
 import type { ToolPins } from "./toolchain.ts";
 import { createToolbox } from "./tools.ts";
@@ -58,18 +59,20 @@ export async function replayScan(input: ReplayInput): Promise<ScanResult> {
     harness: input.harness,
     replayOf: { scanId: header.scanId, recordDir: record.dir },
     decideCaps,
-    verifier: replayVerifier(verdicts),
+    // The model verifier runs again on the recorded exchanges; any other verifier's verdicts come from the record.
+    verifier: header.verifier === MODEL_VERIFIER ? undefined : replayVerifier(verdicts),
   });
 
-  for (const [name, left] of [
+  const left: Array<[string, Array<ScanEvent<any>>]> = [
     ["model exchanges", exchanges],
     ["tool calls", toolCalls],
     ["checkpoints", checkpoints],
-    ["verifier verdicts", verdicts],
-  ] as const) {
-    if (left.length)
+  ];
+  if (header.verifier !== MODEL_VERIFIER) left.push(["verifier verdicts", verdicts]);
+  for (const [name, unused] of left) {
+    if (unused.length)
       throw new ReplayMismatch(
-        `replay stopped early: ${left.length} recorded ${name} unused, from event ${left[0].seq}`,
+        `replay stopped early: ${unused.length} recorded ${name} unused, from event ${unused[0].seq}`,
       );
   }
   // Findings and probes go through JSON, as the recorded ones did.
@@ -150,10 +153,10 @@ function replaySource(sha256: string, pins: ToolPins, toolCalls: Array<ScanEvent
 function replayVerifier(verdicts: Array<ScanEvent<any>>): Verifier {
   return {
     name: verdicts[0]?.data.verifier ?? "stub",
-    async verdict(hypothesis, finding) {
+    async verdict(_ctx, hypothesis, finding) {
       const event = next(verdicts, `verdict on ${finding.id}`);
       const { hypothesisId, verifier: _v, ...verdict } = event.data;
-      if (hypothesisId !== hypothesis.id || verdict.findingId !== finding.id)
+      if (hypothesisId !== (hypothesis?.id ?? null) || verdict.findingId !== finding.id)
         throw new ReplayMismatch(
           `verifier verdict differs from event ${event.seq} (verifier.verdict ${verdict.findingId})`,
         );

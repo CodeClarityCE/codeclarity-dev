@@ -11,7 +11,7 @@ import { round } from "./cost.ts";
 import type { CheckpointDriver } from "./driver.ts";
 import type { ModelEndpoint } from "./endpoint.ts";
 import { emptyUsage } from "./endpoint.ts";
-import type { Finding, Observation } from "./findings.ts";
+import type { CheckedFinding, Observation } from "./findings.ts";
 import type { HarnessPin } from "./harness.ts";
 import { harnessPin } from "./harness.ts";
 import { DEFAULT_PROMPTS_DIR, loadTemplates } from "./prompts.ts";
@@ -22,8 +22,10 @@ import type { Hypothesis } from "./stages/iteration.ts";
 import { iterate, selectHypotheses } from "./stages/iteration.ts";
 import { recon } from "./stages/recon.ts";
 import { recordHypothesis, triage } from "./stages/triage.ts";
+import { checkCitations } from "./stages/citations.ts";
+import { merge } from "./stages/merge.ts";
 import type { Verifier } from "./stages/verifier.ts";
-import { stubVerifier } from "./stages/verifier.ts";
+import { modelVerifier, verify } from "./stages/verifier.ts";
 import type { SandboxedTools, ToolPins } from "./toolchain.ts";
 import { toolPins } from "./toolchain.ts";
 import type { Toolbox, ToolboxOptions } from "./tools.ts";
@@ -48,7 +50,7 @@ export interface ScanInput {
   replayOf?: { scanId: string; recordDir: string };
   // Set by replay: the recorded cap decisions.
   decideCaps?: (reserveUsd: number) => Stop | null;
-  // Judges each new finding during iteration; the stub accepts none until #483. Replay gives the recorded verdicts.
+  // Judges each finding; the scan's model in a fresh probe when not given. Replay of a test verifier gives the recorded verdicts.
   verifier?: Verifier;
   now?: () => Date;
   // Receives the running total of spend and probes during the scan.
@@ -77,7 +79,8 @@ async function archiveSource(path: string, options: ToolboxOptions): Promise<Sca
 export interface ScanResult {
   recordDir: string;
   header: Record<string, unknown>;
-  findings: Finding[];
+  // Merged, citation-checked and verified; only those with verdict.accepted count as found.
+  findings: CheckedFinding[];
   // Injection-looking text the model reported; recorded, never counted as findings.
   observations: Observation[];
   probes: Array<{ probeId: string; outcome: ProbeOutcome }>;
@@ -102,6 +105,7 @@ export async function runScan(input: ScanInput): Promise<ScanResult> {
     }
     const startedAt = now();
     const scanId = randomUUID();
+    const verifier = input.verifier ?? modelVerifier();
     const header = {
       recordFormat: RECORD_FORMAT,
       scanId,
@@ -123,6 +127,7 @@ export async function runScan(input: ScanInput): Promise<ScanResult> {
       priceTable: config.priceTable,
       ...archive.toolPins,
       driver: input.driver.name,
+      verifier: verifier.name,
       ...(input.replayOf ? { replayOf: input.replayOf } : {}),
       configuration: config,
     };
@@ -147,7 +152,8 @@ export async function runScan(input: ScanInput): Promise<ScanResult> {
         stopped: null,
         decide: input.decideCaps,
       },
-      verifier: input.verifier ?? stubVerifier(),
+      verifier,
+      verdicts: new Map(),
       probes: [],
       observations: [],
       clock: now,
@@ -170,6 +176,7 @@ export async function runScan(input: ScanInput): Promise<ScanResult> {
     const stopped = ctx.caps.stopped;
     await record.append("scan.finished", {
       findings,
+      verification: verification(findings),
       probes,
       totals: { ...spend.usage, costUsd: spend.costUsd, probes: spend.probes },
       stopped,
@@ -190,8 +197,9 @@ export async function runScan(input: ScanInput): Promise<ScanResult> {
   }
 }
 
-// Recon, then triage (or every focus in brute force, or the smoke configuration's one), then iteration.
-async function stages(ctx: ScanContext): Promise<Finding[]> {
+// Recon, then triage (or every focus in brute force, or the smoke configuration's one), iteration, merge,
+// the citation check and the verifier.
+async function stages(ctx: ScanContext): Promise<CheckedFinding[]> {
   const slices = await recon(ctx);
   let hypotheses: Hypothesis[];
   if (ctx.config.mode === "brute-force") {
@@ -206,8 +214,22 @@ async function stages(ctx: ScanContext): Promise<Finding[]> {
   }
   // Triage records its own hypotheses as they come.
   if (hypotheses.some((h) => h.source !== "triage")) for (const h of hypotheses) await recordHypothesis(ctx, h);
-  return iterate(ctx, slices, await selectHypotheses(ctx, hypotheses));
+  const { findings, hypothesisOf } = await iterate(ctx, slices, await selectHypotheses(ctx, hypotheses));
+  const checked: CheckedFinding[] = [];
+  for (const f of await merge(ctx, findings)) {
+    const citationFlags = await checkCitations(ctx, f);
+    const { findingId: _id, ...verdict } = await verify(ctx, hypothesisOf.get(f.id) ?? null, f);
+    checked.push({ ...f, citationFlags, verdict });
+  }
+  return checked;
 }
+
+// Counts before and after the verifier, so precision can be reported both ways.
+const verification = (findings: CheckedFinding[]) => ({
+  merged: findings.length,
+  accepted: findings.filter((f) => f.verdict.accepted).length,
+  citationFlagged: findings.filter((f) => f.citationFlags.length > 0).length,
+});
 
 const given = (id: string, sliceId: string, attackFocus: string, source: "brute-force" | "given"): Hypothesis => ({
   id,
@@ -224,7 +246,7 @@ const given = (id: string, sliceId: string, attackFocus: string, source: "brute-
 });
 
 // The findings checkpoint: the driver may reject findings; the decision and its time are recorded.
-async function reviewFindings(ctx: ScanContext, findings: Finding[]): Promise<Finding[]> {
+async function reviewFindings(ctx: ScanContext, findings: CheckedFinding[]): Promise<CheckedFinding[]> {
   const started = Date.now();
   const decision = await ctx.driver.checkpoint({ kind: "findings", findings });
   await ctx.record.append("checkpoint", {

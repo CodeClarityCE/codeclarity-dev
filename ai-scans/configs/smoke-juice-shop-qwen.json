@@ -28,7 +28,9 @@
     "system": "system.md",
     "probe": "probe.md",
     "recon": "recon.md",
-    "triage": "triage.md"
+    "triage": "triage.md",
+    "verifier": "verifier.md",
+    "merge": "merge.md"
   },
   "attackFocusCatalog": [
     "injection",

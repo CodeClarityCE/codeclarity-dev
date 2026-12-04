@@ -10,7 +10,7 @@ import { unattendedDriver } from "../src/drivers/unattended.ts";
 import { scriptedEndpoint, toolUse } from "../src/endpoints/fake.ts";
 import { replayScan } from "../src/replay.ts";
 import { runScan } from "../src/scan.ts";
-import { LOGIN_TS, makeArchive, smokeConfig, tempDir, validFinding } from "./helpers.ts";
+import { LOGIN_TS, makeArchive, refutingVerifier, smokeConfig, tempDir, validFinding } from "./helpers.ts";
 
 const PROMPTS_DIR = join(import.meta.dirname, "..", "prompts");
 
@@ -26,7 +26,14 @@ async function recordFakeScan(driver: CheckpointDriver = unattendedDriver()) {
       },
     ],
   });
-  return runScan({ configuration: smokeConfig(), archive, endpoint, driver, recordsDir: tempDir() });
+  return runScan({
+    verifier: refutingVerifier,
+    configuration: smokeConfig(),
+    archive,
+    endpoint,
+    driver,
+    recordsDir: tempDir(),
+  });
 }
 
 test("replaying a recorded fake scan reaches identical findings", async () => {
@@ -56,6 +63,7 @@ test("replay reproduces a recorded cap stop inside a probe", async () => {
     ],
   });
   const original = await runScan({
+    verifier: refutingVerifier,
     configuration: smokeConfig({ budget: { runCapUsd: 10, probeReserveUsd: 2, hostedTotalCapUsd: 200 } }),
     archive: makeArchive({ "routes/login.ts": LOGIN_TS }),
     endpoint,
@@ -72,6 +80,7 @@ test("replay follows the record, not today's hosted total, and its own record ad
   const recordsDir = tempDir();
   // The original spends $4 of a $5 hosted total, so a fresh scan here would now stop.
   const original = await runScan({
+    verifier: refutingVerifier,
     configuration: smokeConfig({ budget: { runCapUsd: 10, probeReserveUsd: 2, hostedTotalCapUsd: 5 } }),
     archive: makeArchive({ "routes/login.ts": LOGIN_TS }),
     endpoint: scriptedEndpoint({
@@ -111,10 +120,10 @@ test("changing one byte of a middle event fails replay and names that event", as
 test("changing one byte of the last event fails replay and names that event", async () => {
   const original = await recordFakeScan();
   // The totals, which replay does not compare: only the chain can catch this.
-  tamper(original.recordDir, 12, '"inputTokens":0', '"inputTokens":1');
+  tamper(original.recordDir, 14, '"inputTokens":0', '"inputTokens":1');
   await assert.rejects(
     replayScan({ recordDir: original.recordDir, recordsDir: tempDir() }),
-    /event 12 \(scan\.finished\)/,
+    /event 14 \(scan\.finished\)/,
   );
 });
 

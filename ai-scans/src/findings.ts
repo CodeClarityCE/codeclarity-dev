@@ -44,6 +44,44 @@ export interface Finding extends ReportedFinding {
   sliceId: string;
 }
 
+// A finding after merge: it stands for every finding merged into it.
+export interface MergedFinding extends Finding {
+  mergedFrom: string[];
+  mergedProbes: string[];
+}
+
+export type CitationFlagKind = "missing-file" | "lines-out-of-range" | "quote-mismatch";
+
+// A citation the mechanical check could not match against the source; the finding stays in the list.
+export interface CitationFlag {
+  // Index into the finding's citations.
+  citation: number;
+  flag: CitationFlagKind;
+  detail: string;
+}
+
+export interface SourceToSinkStep {
+  file: string;
+  line: number;
+  description: string;
+}
+
+// What the verifier said about a finding; only accepted findings count as found.
+export interface VerdictSummary {
+  accepted: boolean;
+  reason: string;
+  // The verifier probe; null when none ran (the scan had stopped, or a test verifier).
+  probeId: string | null;
+  // The path the verifier cited when it confirmed the finding.
+  sourceToSink: SourceToSinkStep[];
+}
+
+// A finding in the final list: merged, citation-checked and verified.
+export interface CheckedFinding extends MergedFinding {
+  citationFlags: CitationFlag[];
+  verdict: VerdictSummary;
+}
+
 // Injection-looking text the model saw: recorded, never counted as a finding.
 export interface Observation {
   file: string;

@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import type { ScanConfiguration } from "../src/config.ts";
+import type { Verifier } from "../src/stages/verifier.ts";
 import type { SandboxedTools } from "../src/toolchain.ts";
 import { ensureTools } from "../src/toolchain.ts";
 
@@ -62,7 +63,14 @@ export function smokeConfig(overrides: Partial<ScanConfiguration> = {}): ScanCon
       cacheTtl: "1h",
       fallback: "off",
     },
-    prompts: { system: "system.md", probe: "probe.md", recon: "recon.md", triage: "triage.md" },
+    prompts: {
+      system: "system.md",
+      probe: "probe.md",
+      recon: "recon.md",
+      triage: "triage.md",
+      verifier: "verifier.md",
+      merge: "merge.md",
+    },
     attackFocusCatalog: [
       "injection",
       "xss",
@@ -159,3 +167,11 @@ export async function sandboxedTools(): Promise<SandboxedTools | null> {
     return null;
   }
 }
+
+// Runs no probe and refutes every finding, for tests about other stages.
+export const refutingVerifier: Verifier = {
+  name: "test verifier: refutes all",
+  async verdict(_ctx, _hypothesis, finding) {
+    return { findingId: finding.id, accepted: false, reason: "test verdict", probeId: null, sourceToSink: [] };
+  },
+};

@@ -25,6 +25,8 @@ export interface ProbeSpec<T = unknown> {
   attackFocus: string | null;
   hypothesisId?: string;
   pass?: number;
+  // The finding a verifier probe judges.
+  findingId?: string;
   startedBy: "scan" | "user";
   guidance: string[];
   prompt: string;

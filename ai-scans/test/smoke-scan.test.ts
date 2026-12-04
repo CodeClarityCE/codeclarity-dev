@@ -6,7 +6,16 @@ import { test } from "node:test";
 import { unattendedDriver } from "../src/drivers/unattended.ts";
 import { scriptedEndpoint, toolUse } from "../src/endpoints/fake.ts";
 import { runScan } from "../src/scan.ts";
-import { LOGIN_TS, makeArchive, readRecord, sha256, smokeConfig, tempDir, validFinding } from "./helpers.ts";
+import {
+  LOGIN_TS,
+  makeArchive,
+  readRecord,
+  refutingVerifier,
+  sha256,
+  smokeConfig,
+  tempDir,
+  validFinding,
+} from "./helpers.ts";
 
 const PROMPTS_DIR = join(import.meta.dirname, "..", "prompts");
 
@@ -29,6 +38,7 @@ test("a smoke scan with the fake endpoint writes a scan record with every pin an
   });
 
   const result = await runScan({
+    verifier: refutingVerifier,
     configuration: config,
     archive,
     endpoint,
@@ -75,6 +85,9 @@ test("a smoke scan with the fake endpoint writes a scan record with every pin an
     "probe.finished",
     "verifier.verdict",
     "iteration.stopped",
+    // The citation check reads the cited lines through the recorded read_file tool.
+    "tool.call",
+    "citation.check",
     "checkpoint",
     "scan.finished",
   ]);

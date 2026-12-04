@@ -8,6 +8,7 @@ import type { SemgrepLead } from "../semgrep.ts";
 import type { ScanContext } from "./context.ts";
 import { runProbe } from "./probe.ts";
 import { sliceVars } from "./triage.ts";
+import { verify } from "./verifier.ts";
 
 export interface Hypothesis {
   id: string;
@@ -72,10 +73,15 @@ export const samePlace = (a: Finding, b: Finding): boolean =>
   a.startLine <= b.endLine + 10 &&
   b.startLine <= a.endLine + 10;
 
-// Runs passes on each chosen hypothesis until a stop rule; returns every finding of every pass.
-export async function iterate(ctx: ScanContext, slices: Slice[], chosen: Hypothesis[]): Promise<Finding[]> {
+// Runs passes on each chosen hypothesis until a stop rule; returns every finding of every pass and its hypothesis.
+export async function iterate(
+  ctx: ScanContext,
+  slices: Slice[],
+  chosen: Hypothesis[],
+): Promise<{ findings: Finding[]; hypothesisOf: Map<string, Hypothesis> }> {
   const { passMin, passMax, stopAfterPassesWithNothingNew } = ctx.config.iteration;
   const all: Finding[] = [];
+  const hypothesisOf = new Map<string, Hypothesis>();
   for (const h of chosen) {
     if (ctx.caps.stopped) break;
     const slice = slices.find((s) => s.id === h.sliceId)!;
@@ -118,17 +124,10 @@ export async function iterate(ctx: ScanContext, slices: Slice[], chosen: Hypothe
         break;
       }
       all.push(...result.findings);
+      for (const f of result.findings) hypothesisOf.set(f.id, h);
       const fresh = result.findings.filter((f) => !known.some((k) => samePlace(k, f)));
       known.push(...fresh);
-      for (const f of fresh) {
-        const verdict = await ctx.verifier.verdict(h, f);
-        await ctx.record.append("verifier.verdict", {
-          hypothesisId: h.id,
-          verifier: ctx.verifier.name,
-          ...verdict,
-        });
-        accepted ||= verdict.accepted;
-      }
+      for (const f of fresh) accepted = (await verify(ctx, h, f)).accepted || accepted;
       nothingNewRun = fresh.length ? 0 : nothingNewRun + 1;
 
       if (result.outcome === "refusal") stop = "refusal";
@@ -143,5 +142,5 @@ export async function iterate(ctx: ScanContext, slices: Slice[], chosen: Hypothe
       newFindings: known.map((f) => f.id),
     });
   }
-  return all;
+  return { findings: all, hypothesisOf };
 }

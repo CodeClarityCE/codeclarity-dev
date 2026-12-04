@@ -9,7 +9,7 @@ import type { ScanRecordWriter } from "../record.ts";
 import type { Observation } from "../findings.ts";
 import type { Toolbox } from "../tools.ts";
 import type { ProbeOutcome } from "./probe.ts";
-import type { Verifier } from "./verifier.ts";
+import type { Verdict, Verifier } from "./verifier.ts";
 
 export interface Spend {
   usage: Usage;
@@ -53,6 +53,8 @@ export interface ScanContext {
   containment: Containment;
   caps: Caps;
   verifier: Verifier;
+  // Each finding is verified once; merged findings reuse the verdict.
+  verdicts: Map<string, Verdict>;
   // Every probe's outcome and every observation, in the order they happened.
   probes: Array<{ probeId: string; outcome: ProbeOutcome }>;
   observations: Observation[];
