@@ -196,12 +196,11 @@ test("hypotheses the companion driver stopped or redirected are left out of the 
   assert.equal(cutRun.steeredExcluded, 1);
 });
 
-test("a Qwen companion run is refused: Qwen is scored unattended and brute force only", async () => {
+test("a Qwen companion run is scored with the Qwen rules", async () => {
   const record = await writeRun({ scanId: "qwen-companion", endpoint: QWEN, mode: "companion" });
-  assert.throws(
-    () => score({ records: [record], labels: LABELS, adjudication: writeAdjudication({}) }),
-    /qwen-companion is a companion run of a local model.*unattended and brute force only/,
-  );
+  const run = score({ records: [record], labels: LABELS, adjudication: writeAdjudication({}) }).runs[0];
+  assert.equal(run.role, "companion");
+  assert.equal(run.ruleSet, "qwen");
 });
 
 test("smoke runs and records of another source state are refused, never scored", async () => {

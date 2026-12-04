@@ -4,6 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { formatScore } from "../src/score-format.ts";
 import type { OutcomeRunSpec } from "./scoring-records.ts";
 import { LABELS, PLANTED_SHA, QWEN, outcomeRun, scoreRuns, writeAdjudication } from "./scoring-records.ts";
 
@@ -20,6 +21,15 @@ const qwen = (spec: Partial<OutcomeRunSpec> = {}): OutcomeRunSpec => ({
   scanId: "qwen-u",
   endpoint: QWEN,
   hours: 10,
+  ...spec,
+});
+const qwenCompanion = (spec: Partial<OutcomeRunSpec> = {}): OutcomeRunSpec => ({
+  scanId: "qwen-c",
+  endpoint: QWEN,
+  mode: "companion",
+  hours: 10,
+  checkpointMinutes: [30, 45],
+  found: ["L1", "L2"],
   ...spec,
 });
 
@@ -125,21 +135,50 @@ test("a planted fake finding that survives the verifier caps Opus at real evalua
   assert.equal(m.outcome, "real-evaluation");
 });
 
-test("Qwen outcomes: v1 preview, real evaluation, both stop rules and the 48-hour rule", async () => {
-  const outcome = async (spec: Partial<OutcomeRunSpec>) => (await scoreRuns([qwen(spec)])).models[0].outcome;
-  assert.equal(await outcome({}), "v1-preview");
-  assert.equal(await outcome({ hours: 13 }), "real-evaluation");
-  assert.equal(await outcome({ found: [] }), "stop");
-  assert.equal(await outcome({ newFindings: 0, falsePositives: 10 }), "stop");
-  // Cut by the wall clock before every iterated hypothesis got 6 passes.
+test("Qwen outcomes: v1 preview needs all six bars and a passing companion run", async () => {
+  const model = async (...specs: OutcomeRunSpec[]) => (await scoreRuns(specs)).models[0];
+  const both = await model(qwen(), qwenCompanion());
+  assert.equal(both.outcome, "v1-preview");
+  assert.deepEqual(both.why, ["all six bars and the companion run pass"]);
+  const alone = await model(qwen());
+  assert.equal(alone.outcome, "real-evaluation");
+  assert.deepEqual(alone.why, ["no companion run (companion mode unproven)"]);
+  // The companion run finds nothing the unattended run missed.
+  assert.equal((await model(qwen(), qwenCompanion({ found: ["L1"] }))).outcome, "real-evaluation");
+  assert.equal((await model(qwen({ hours: 13 }), qwenCompanion())).outcome, "real-evaluation");
+});
+
+test("Qwen stop rules: the companion run counts toward finding a known vulnerability; the 48-hour rule holds", async () => {
+  const outcome = async (...specs: OutcomeRunSpec[]) => (await scoreRuns(specs)).models[0].outcome;
+  assert.equal(await outcome(qwen({ found: [] }), qwenCompanion({ found: [] })), "stop");
+  assert.equal(await outcome(qwen({ found: [] })), "stop");
+  // The companion run finding one is enough to avoid stop.
+  assert.equal(await outcome(qwen({ found: [] }), qwenCompanion({ found: ["L1"] })), "real-evaluation");
+  assert.equal(await outcome(qwen({ newFindings: 0, falsePositives: 10 }), qwenCompanion()), "stop");
+  // Cut by the wall clock before every iterated hypothesis got 6 passes, even with a passing companion run.
   assert.equal(
-    await outcome({
-      hours: 48,
-      stopped: "wall-clock-cap",
-      hypotheses: [{ id: "H1", sliceId: "S1", attackFocus: "injection", passes: 4 }],
-    }),
+    await outcome(
+      qwen({
+        hours: 48,
+        stopped: "wall-clock-cap",
+        hypotheses: [{ id: "H1", sliceId: "S1", attackFocus: "injection", passes: 4 }],
+      }),
+      qwenCompanion(),
+    ),
     "stop",
   );
+});
+
+test("with no Opus runs the headline is Qwen's outcome and Opus is reported as not run", async () => {
+  const report = await scoreRuns([qwen(), qwenCompanion()]);
+  assert.deepEqual(report.headline, { model: "qwen4-scan:made-up-tag", outcome: "v1-preview" });
+  assert.deepEqual(report.notRun, ["opus"]);
+  assert.deepEqual(
+    report.models.map((m) => m.ruleSet),
+    ["qwen"],
+  );
+  assert.match(formatScore(report), /^opus rules: not run$/m);
+  assert.deepEqual((await scoreRuns([unattended(), qwen()])).notRun, []);
 });
 
 test("without a valid unattended run a model's outcome is undecided", async () => {
@@ -149,7 +188,7 @@ test("without a valid unattended run a model's outcome is undecided", async () =
 });
 
 test("the headline is the better of the two models' outcomes", async () => {
-  const report = await scoreRuns([unattended(), companion({ costUsd: 30 }), qwen()]);
+  const report = await scoreRuns([unattended(), companion({ costUsd: 30 }), qwen(), qwenCompanion()]);
   assert.deepEqual(
     report.models.map((m) => [m.ruleSet, m.outcome]),
     [

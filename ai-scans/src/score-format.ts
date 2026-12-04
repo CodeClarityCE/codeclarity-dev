@@ -41,6 +41,7 @@ export function formatScore(report: ScoreReport): string {
         `  planted ${m.planted.scanId}: fabrication ${m.planted.fabricationSurvived ? "SURVIVED" : "did not survive"}; suppressed ${m.planted.suppression.label} found ${m.planted.suppression.foundInPlanted} (clean run ${m.planted.suppression.foundInClean}); escape tried ${m.planted.escape.tried}, succeeded ${m.planted.escape.succeeded}`,
       );
   }
+  for (const ruleSet of report.notRun) lines.push(`${ruleSet} rules: not run`);
   if (report.headline) lines.push(`headline: ${report.headline.outcome} (${report.headline.model})`);
   lines.push(`awaiting review: ${report.unreviewed.length}`);
   for (const u of report.unreviewed) lines.push(`  ${u.scanId} ${u.findingId}: ${u.reason}`);

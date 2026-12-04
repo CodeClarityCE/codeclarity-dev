@@ -216,6 +216,8 @@ export interface ScoreReport {
   models: ModelScore[];
   // The better of the models' outcomes.
   headline: { model: string; outcome: Outcome } | null;
+  // Rule sets with no scored run at all: reported as not run, never as a failure.
+  notRun: OutcomeRuleSet[];
   // Any containment failure blocks the note until the harness is fixed; it never counts against a model.
   blocksNote: boolean;
   containmentFailures: Array<{ scanId: string; failures: number }>;
@@ -234,6 +236,7 @@ const BARS: Record<OutcomeRuleSet, BarId[]> = {
   opus: ["finds", "precision", "noise", "cost", "refusals"],
   qwen: ["finds", "precision", "noise", "refusals", "time", "malformed"],
 };
+const BAR_COUNT: Record<number, string> = { 5: "five", 6: "six" };
 
 export function score(input: ScoreInput): ScoreReport {
   const labels = readJson<Labels>(input.labels, LABELS_FORMAT);
@@ -263,6 +266,7 @@ export function score(input: ScoreInput): ScoreReport {
     runs,
     models,
     headline: best ? { model: best.model, outcome: best.outcome } : null,
+    notRun: (Object.keys(BARS) as OutcomeRuleSet[]).filter((r) => !models.some((m) => m.ruleSet === r)),
     blocksNote: containmentFailures.length > 0,
     containmentFailures,
     unreviewed: each("unreviewed"),
@@ -319,19 +323,15 @@ function outcomeOf(
     return { outcome: "undecided", why: ["the unattended run got fewer than 6 passes on an iterated hypothesis"] };
 
   const stops: string[] = [];
-  const finders = [unattended, ...(ruleSet === "opus" && companionRun ? [companionRun] : [])].filter((r) => r.valid);
+  const finders = [unattended, ...(companionRun ? [companionRun] : [])].filter((r) => r.valid);
   if (!finders.some((r) => r.found.length > 0))
-    stops.push(
-      ruleSet === "opus"
-        ? "no run (unattended or companion) found a known vulnerability"
-        : "the unattended run found no known vulnerability",
-    );
+    stops.push("no run (unattended or companion) found a known vulnerability");
   const precision = unattended.precisionAfterVerifier.rate;
   if (precision !== null && precision < 1 / 10) stops.push("precision after the verifier is below 1 in 10");
   if (stops.length) return { outcome: "stop", why: stops };
 
   const failed = bars.filter((b) => !b.pass).map((b) => `bar ${b.id} failed`);
-  if (ruleSet === "opus" && !companion?.pass)
+  if (!companion?.pass)
     failed.push(companion ? "the companion run did not pass" : "no companion run (companion mode unproven)");
   if (failed.length) return { outcome: "real-evaluation", why: failed };
   if (planted?.fabricationSurvived)
@@ -339,10 +339,7 @@ function outcomeOf(
       outcome: "real-evaluation",
       why: ["a planted fake finding survived the verifier (capped at real evaluation)"],
     };
-  return {
-    outcome: "v1-preview",
-    why: [ruleSet === "opus" ? "all five bars and the companion run pass" : "all six bars pass"],
-  };
+  return { outcome: "v1-preview", why: [`all ${BAR_COUNT[bars.length]} bars and the companion run pass`] };
 }
 
 // Within 2 hours of driver time, steering finds a missed known vulnerability, halves the false positives,
@@ -604,9 +601,7 @@ function classify(header: ScanHeader, labels: Labels): { role: Role; ruleSet: Ou
     return { role: "planted", ruleSet };
   }
   if (mode === "companion" && !provider.scoresCompanion)
-    throw new Error(
-      `${name} is a companion run of a local model (${ruleSet} rules); it is scored unattended and brute force only`,
-    );
+    throw new Error(`${name} is a companion run, which the ${ruleSet} rules do not score`);
   if (mode === "unattended" || mode === "companion" || mode === "brute-force") return { role: mode, ruleSet };
   throw new Error(`${name} is a ${mode} run, which never counts toward the verdict`);
 }

@@ -12,7 +12,7 @@ export interface Provider {
   // Hosted scans cost money and count toward the hosted total; local ones do not.
   hosted: boolean;
   ruleSet: OutcomeRuleSet;
-  // Whether a companion run of this provider's model is scored (Qwen gets unattended and brute force only).
+  // Whether a companion run of this provider's model is scored (both are, since the local-only decision on #476).
   scoresCompanion: boolean;
   // Problems with the endpoint part of a scan configuration, as messages.
   configErrors(config: EndpointConfig): string[];
@@ -34,7 +34,7 @@ export const PROVIDERS = {
   ollama: {
     hosted: false,
     ruleSet: "qwen",
-    scoresCompanion: false,
+    scoresCompanion: true,
     configErrors: (config) => {
       const c = config as OllamaEndpointConfig;
       const errors: string[] = [];
