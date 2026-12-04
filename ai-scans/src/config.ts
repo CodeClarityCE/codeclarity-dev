@@ -3,6 +3,7 @@
 import { readFileSync } from "node:fs";
 
 import type { BudgetConfig } from "./budget.ts";
+import { providerOf } from "./providers.ts";
 
 export type ScanMode = "smoke" | "unattended" | "companion" | "brute-force";
 
@@ -112,11 +113,9 @@ export function validateConfiguration(c: ScanConfiguration): void {
   if (!c.target?.repositoryUrl || !c.target?.commit) fail("target needs repositoryUrl and commit");
   if (!c.endpoint?.provider || !c.endpoint?.model) fail("endpoint needs provider and model");
   if (c.endpoint.fallback !== "off") fail("endpoint fallback must be off");
-  if (c.endpoint.provider === "ollama") {
-    if (!c.endpoint.baseModel || !(c.endpoint.contextLength > 0))
-      fail("ollama endpoint needs baseModel and contextLength");
-    if (!Number.isInteger(c.endpoint.seed)) fail("ollama endpoint needs a fixed integer seed");
-  }
+  const provider = providerOf(c.endpoint.provider);
+  if (!provider) fail(`unknown endpoint provider ${c.endpoint.provider}`);
+  for (const error of provider!.configErrors(c.endpoint)) fail(error);
   for (const key of ["system", "probe", "recon", "triage", "verifier", "merge"] as const)
     if (!c.prompts?.[key]) fail("prompts needs system, probe, recon, triage, verifier and merge");
   if (!Array.isArray(c.attackFocusCatalog) || c.attackFocusCatalog.length === 0) fail("attackFocusCatalog is empty");

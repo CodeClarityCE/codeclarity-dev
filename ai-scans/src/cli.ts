@@ -1,7 +1,5 @@
 #!/usr/bin/env node
-// Command-line entry: `scan` runs an AI scan; `replay`, `verify` and `lineage` read a scan record; `score` scores
-// records against the sealed labels;
-// `fetch-archive` caches a pinned source archive; `setup-tools` installs the pinned search tools.
+// Command-line entry: one subcommand per harness task (scan, replay, score, probe-memory and setup); see USAGE.
 
 import { createHash } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -14,13 +12,14 @@ import { loadConfiguration } from "./config.ts";
 import { terminalDriver } from "./drivers/terminal.ts";
 import { unattendedDriver } from "./drivers/unattended.ts";
 import type { ModelEndpoint } from "./endpoint.ts";
-import { anthropicEndpoint } from "./endpoints/anthropic.ts";
 import { lineage } from "./lineage.ts";
+import { PROVIDERS } from "./providers.ts";
 import { readScanRecord } from "./record.ts";
 import { replayScan } from "./replay.ts";
 import { createModelTag, ollamaEndpoint } from "./endpoints/ollama.ts";
 import { runScan } from "./scan.ts";
-import { formatScore, score } from "./score.ts";
+import { score } from "./score.ts";
+import { formatScore } from "./score-format.ts";
 import { findingLine, formatScanSummary } from "./summary.ts";
 import { oneLine, plain } from "./text.ts";
 import { ensureTools } from "./toolchain.ts";
@@ -152,12 +151,7 @@ async function scoreCommand(args: string[]): Promise<void> {
   process.stdout.write(values.json ? `${JSON.stringify(report, null, 2)}\n` : plain(formatScore(report)));
 }
 
-async function endpointFor(config: EndpointConfig): Promise<ModelEndpoint> {
-  if (config.provider === "ollama") return ollamaEndpoint(config);
-  const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (!apiKey) throw new Error("ANTHROPIC_API_KEY is not set; the Anthropic endpoint needs it");
-  return anthropicEndpoint(config, { apiKey });
-}
+const endpointFor = (config: EndpointConfig): Promise<ModelEndpoint> => PROVIDERS[config.provider].connect(config);
 
 // Creates the Ollama tag that pins the context size and sampling named in the configuration.
 async function createModel(args: string[]): Promise<void> {

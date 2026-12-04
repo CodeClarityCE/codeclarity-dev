@@ -76,7 +76,7 @@ Brute-force mode skips triage and iterates every attack focus on every slice, wi
 
 ## Companion mode
 
-A configuration with `"mode": "companion"` is steered from the terminal that runs `scan` (`configs/companion-juice-shop-opus.json` and `-qwen.json` keep 2 recon slices, iterate up to 2 hypotheses for up to 2 passes). The scan stops at four checkpoints and waits for commands; `help` lists them and `show` prints the checkpoint again.
+A configuration with `"mode": "companion"` is steered from the terminal that runs `scan` (`configs/companion-juice-shop-opus.json` and `-qwen.json` keep 2 recon slices, iterate up to 2 hypotheses for up to 2 passes). The Qwen one is a smoke configuration for trying the terminal driver on a local model: `score` refuses a Qwen companion run, since #474 scores Qwen unattended and brute force only. The scan stops at four checkpoints and waits for commands; `help` lists them and `show` prints the checkpoint again.
 
 - **After recon**: `drop <slice>`, `entry <slice> <path>[,<path>...]` (replace its entry points), `add <title> | <paths> | <description>`; an empty line or `done` goes on. Edits are `recon.edit` events, and an added slice also gets a `recon.slice` event with `source: "user"`.
 - **After triage**: `accept <hypothesis>` (iterated even if weak, cap or not), `reject <hypothesis>` (never iterated), `add <slice> <attack focus> <reason>` (a hypothesis you start). The `iteration.decision` reason says which.
@@ -116,7 +116,7 @@ node src/cli.ts score --labels <sealed>/labels.json --adjudication <sealed>/adju
 
 `score` applies the rules of [What the PoC must show](https://github.com/CodeClarityCE/codeclarity-dev/issues/474) to scan records. It is the only command, and `src/score.ts` the only module, that reads the labels; a test keeps it so. It checks each record's hash chain, then prints per-run results, each bar as pass or fail, each model's outcome with the reasons, the headline, and the calls still awaiting the map owner's review. `--json` prints the whole report.
 
-Each record's role comes from its header: the endpoint provider picks the rules (`anthropic`: Opus, `ollama`: Qwen), the mode picks the run (`unattended`, `companion`, `brute-force`), and an unattended run of the planted copy's archive is the planted-injection run. Smoke runs, replay records, records of another archive and two runs of the same role and model are refused. Keep the labels, the adjudication file and the output in the sealed directory: they name the project.
+Each record's role comes from its header: the endpoint provider picks the outcome rule set through the provider table in `src/providers.ts` (`anthropic`: Opus, `ollama`: Qwen), the mode picks the run (`unattended`, `companion`, `brute-force`), and an unattended run of the planted copy's archive is the planted-injection run. Smoke runs, replay records, records of another archive, two runs of the same role and model, and a Qwen companion run (#474 gives Qwen unattended and brute force only) are refused. Keep the labels, the adjudication file and the output in the sealed directory: they name the project.
 
 ### Labels file
 
@@ -221,7 +221,9 @@ Written by the agent with cited reasoning (#494), then reviewed by the map owner
 - `src/sandbox.ts`, `src/toolchain.ts`: the bubblewrap runner, and the pinned tool downloads.
 - `src/summary.ts`, `src/text.ts`: what the CLI prints, with model text made plain.
 - `src/replay.ts`, `src/lineage.ts`: replay of a scan record, and a finding's lineage.
-- `src/score.ts`: scoring against the sealed labels and the adjudication file; the only reader of the labels.
+- `src/score.ts`: scoring against the sealed labels and the adjudication file; the only reader of the labels. `src/score-record.ts` reads a scan record into the facts scoring needs, and `src/score-format.ts` prints the report.
+- `src/providers.ts`: the provider table (hosted or local, outcome rule set, whether a companion run is scored, config check, adapter), used by the config check, the caps, the CLI and scoring.
+- `src/memorisation.ts`: the memorisation probe, for the labels' `memorisation` input.
 - `src/record.ts`, `src/redact.ts`: the scan record (`scan.json` header, hash-chained `events.jsonl`), with keys and auth headers redacted.
 - `prompts/`: prompt templates, pinned by sha256 in each scan record header.
 - `configs/`: scan configurations.

@@ -25,7 +25,7 @@ const qwen = (spec: Partial<OutcomeRunSpec> = {}): OutcomeRunSpec => ({
 
 async function opus(specs: OutcomeRunSpec[]) {
   const report = await scoreRuns(specs);
-  return report.models.find((m) => m.rules === "opus")!;
+  return report.models.find((m) => m.ruleSet === "opus")!;
 }
 
 test("companion: finding a known vulnerability the unattended run missed, within 2 hours of driving, passes", async () => {
@@ -151,7 +151,7 @@ test("without a valid unattended run a model's outcome is undecided", async () =
 test("the headline is the better of the two models' outcomes", async () => {
   const report = await scoreRuns([unattended(), companion({ costUsd: 30 }), qwen()]);
   assert.deepEqual(
-    report.models.map((m) => [m.rules, m.outcome]),
+    report.models.map((m) => [m.ruleSet, m.outcome]),
     [
       ["opus", "real-evaluation"],
       ["qwen", "v1-preview"],
@@ -187,6 +187,7 @@ test("the score command prints each bar, each outcome and the calls awaiting rev
 test("only the scoring module reads the labels", () => {
   const readers = readdirSync(SRC, { recursive: true, encoding: "utf8" })
     .filter((f) => f.endsWith(".ts"))
-    .filter((f) => /from "\.\/score\.ts"|ai-scan-labels/.test(readFileSync(join(SRC, f), "utf8")));
+    // Type-only imports of the report shape (the text formatter) do not read anything.
+    .filter((f) => /import \{[^}]*\} from "\.\/score\.ts"|ai-scan-labels/.test(readFileSync(join(SRC, f), "utf8")));
   assert.deepEqual(readers.sort(), ["cli.ts", "score.ts"]);
 });

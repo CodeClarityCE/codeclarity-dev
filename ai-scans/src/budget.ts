@@ -4,6 +4,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 import { round } from "./cost.ts";
+import { isHosted } from "./providers.ts";
 import type { ScanContext } from "./stages/context.ts";
 
 export interface BudgetConfig {
@@ -29,9 +30,6 @@ export interface Stop {
   reserveUsd: number;
 }
 
-// Local models cost nothing and do not count toward the hosted total.
-export const isHosted = (provider: string): boolean => provider !== "ollama";
-
 // Sums the spend of every scan record under recordsDir, skipping local ones, replays and the one named in `except`.
 export function earlierHostedSpend(recordsDir: string, except?: string): number {
   if (!existsSync(recordsDir)) return 0;
@@ -43,8 +41,8 @@ export function earlierHostedSpend(recordsDir: string, except?: string): number 
     const eventsFile = join(dir, "events.jsonl");
     if (!existsSync(headerFile) || !existsSync(eventsFile)) continue;
     const header = JSON.parse(readFileSync(headerFile, "utf8"));
-    // Replays call no model, so they spend nothing.
-    if (!isHosted(header.endpoint?.provider ?? "") || header.replayOf) continue;
+    // Local models and replays spend nothing.
+    if (!isHosted(header.endpoint?.provider) || header.replayOf) continue;
     // Exchanges, not the final totals, so a scan that crashed still counts.
     for (const line of readFileSync(eventsFile, "utf8").split("\n")) {
       if (!line) continue;

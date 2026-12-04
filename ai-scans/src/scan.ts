@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 
 import { extractArchive } from "./archive.ts";
 import type { Stop } from "./budget.ts";
-import { earlierHostedSpend, isHosted } from "./budget.ts";
+import { earlierHostedSpend } from "./budget.ts";
 import type { ScanConfiguration } from "./config.ts";
 import { freeze, validateConfiguration } from "./config.ts";
 import { round } from "./cost.ts";
@@ -14,6 +14,7 @@ import { emptyUsage } from "./endpoint.ts";
 import type { CheckedFinding, Observation } from "./findings.ts";
 import type { HarnessPin } from "./harness.ts";
 import { harnessPin } from "./harness.ts";
+import { isHosted } from "./providers.ts";
 import { DEFAULT_PROMPTS_DIR, loadTemplates } from "./prompts.ts";
 import { RECORD_FORMAT, ScanRecordWriter } from "./record.ts";
 import type { Containment, Progress, ScanContext, Spend } from "./stages/context.ts";
