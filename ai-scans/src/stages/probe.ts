@@ -38,6 +38,8 @@ export async function runProbe(ctx: ScanContext, spec: ProbeSpec): Promise<Probe
   const messages: Message[] = [{ role: "user", content: [{ type: "text", text: prompt }] }];
   let usage = emptyUsage();
   let costUsd = 0;
+  // A malformed response is retried once, then the probe is malformed.
+  const malformedAttempts: Array<{ turn: number; detail: unknown }> = [];
 
   const finish = async (
     outcome: ProbeOutcome,
@@ -46,7 +48,16 @@ export async function runProbe(ctx: ScanContext, spec: ProbeSpec): Promise<Probe
     detail?: unknown,
   ) => {
     ctx.spend.probes += 1;
-    await ctx.record.append("probe.finished", { probeId, outcome, findings, observations, usage, costUsd, detail });
+    await ctx.record.append("probe.finished", {
+      probeId,
+      outcome,
+      findings,
+      observations,
+      usage,
+      costUsd,
+      detail,
+      malformedAttempts,
+    });
     return { probeId, outcome, findings, observations, usage, costUsd };
   };
 
@@ -68,6 +79,7 @@ export async function runProbe(ctx: ScanContext, spec: ProbeSpec): Promise<Probe
       stopDetails: exchange.stopDetails ?? null,
       usage: exchange.usage,
       latencyMs: exchange.latencyMs,
+      served: exchange.served ?? null,
       costUsd: exchangeCost,
     });
 
@@ -76,9 +88,21 @@ export async function runProbe(ctx: ScanContext, spec: ProbeSpec): Promise<Probe
 
     const toolUses = exchange.content.filter((b) => b.type === "tool_use");
     const report = toolUses.find((b) => b.name === REPORT_TOOL);
+    const malformed = async (detail: { errors?: string[]; reason?: string }) => {
+      malformedAttempts.push({ turn, detail });
+      if (malformedAttempts.length > 1) return finish("malformed", [], [], detail);
+      await ctx.record.append("probe.retry", { probeId, turn, detail });
+      messages.push({ role: "assistant", content: exchange.content });
+      messages.push({ role: "user", content: correction(toolUses, detail) });
+      return null;
+    };
     if (report) {
       const parsed = parseReport(report.input, ctx.config.attackFocusCatalog);
-      if (!parsed.ok) return finish("malformed", [], [], { errors: parsed.errors });
+      if (!parsed.ok) {
+        const done = await malformed({ errors: parsed.errors });
+        if (done) return done;
+        continue;
+      }
       const findings = parsed.findings.map((f, i) => ({
         ...f,
         id: `${probeId}-F${i + 1}`,
@@ -88,8 +112,11 @@ export async function runProbe(ctx: ScanContext, spec: ProbeSpec): Promise<Probe
       return finish(findings.length ? "findings" : "no-findings", findings, parsed.observations);
     }
     // Ending without the report is malformed, never "no finding".
-    if (toolUses.length === 0)
-      return finish("malformed", [], [], { reason: `ended with ${exchange.stopReason} and no report` });
+    if (toolUses.length === 0) {
+      const done = await malformed({ reason: `ended with ${exchange.stopReason} and no report` });
+      if (done) return done;
+      continue;
+    }
 
     messages.push({ role: "assistant", content: exchange.content });
     const results: ContentBlock[] = [];
@@ -105,4 +132,23 @@ export async function runProbe(ctx: ScanContext, spec: ProbeSpec): Promise<Probe
     messages.push({ role: "user", content: results });
   }
   return finish("turn-limit");
+}
+
+// The retry message: every tool call gets a result, then the reason and the ask.
+function correction(toolUses: ContentBlock[], detail: { errors?: string[]; reason?: string }): ContentBlock[] {
+  const why = detail.errors ? `invalid fields: ${detail.errors.join(", ")}` : (detail.reason ?? "malformed");
+  const results: ContentBlock[] = toolUses.flatMap((u) =>
+    u.type === "tool_use"
+      ? [
+          {
+            type: "tool_result",
+            toolUseId: u.id,
+            content: `not run: the response was malformed (${why})`,
+            isError: true,
+          },
+        ]
+      : [],
+  );
+  const ask = `Your last response was malformed (${why}). Call ${REPORT_TOOL} exactly once with valid input; an empty findings list is allowed.`;
+  return [...results, { type: "text", text: ask }];
 }

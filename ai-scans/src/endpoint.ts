@@ -4,8 +4,8 @@ export type ContentBlock =
   | { type: "text"; text: string }
   | { type: "tool_use"; id: string; name: string; input: unknown }
   | { type: "tool_result"; toolUseId: string; content: string; isError: boolean }
-  // Reasoning is a provider summary, never the raw chain; `raw` is sent back as is.
-  | { type: "reasoning"; summary: string; isSummary: true; raw?: unknown };
+  // Opus gives a summary of its reasoning; Qwen gives the raw chain. `raw` is sent back as is.
+  | { type: "reasoning"; summary: string; isSummary: boolean; raw?: unknown };
 
 export interface Message {
   role: "user" | "assistant";
@@ -50,6 +50,8 @@ export interface ModelExchange {
   content: ContentBlock[];
   usage: Usage;
   latencyMs: number;
+  // What the server actually ran with, where it says (Ollama: the context size served).
+  served?: Record<string, unknown>;
 }
 
 // Pins written into the scan record header. Fallback is always off.

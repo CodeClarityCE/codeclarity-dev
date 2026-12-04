@@ -22,17 +22,64 @@ async function smokeWith(replies: FakeReply[]) {
   return { result, finished: finished.data };
 }
 
-test("a response that ends without report_findings is malformed, not 'no finding'", async () => {
-  const { result, finished } = await smokeWith([{ content: [text("I found nothing.")], stopReason: "end_turn" }]);
+test("a response that ends without report_findings twice is malformed, not 'no finding'", async () => {
+  const noReport = { content: [text("I found nothing.")], stopReason: "end_turn" };
+  const { result, finished } = await smokeWith([noReport, noReport]);
   assert.equal(finished.outcome, "malformed");
   assert.equal(result.probes[0].outcome, "malformed");
+});
+
+test("a malformed response followed by a good one gives the finding, and both are recorded", async () => {
+  const { cwe: _cwe, ...noCwe } = validFinding;
+  const { result, finished } = await smokeWith([
+    { content: [toolUse("report_findings", { findings: [noCwe], observations: [] })], stopReason: "tool_use" },
+    { content: [toolUse("report_findings", { findings: [validFinding], observations: [] })], stopReason: "tool_use" },
+  ]);
+  assert.equal(finished.outcome, "findings");
+  assert.equal(result.findings.length, 1);
+  assert.equal(result.findings[0].cwe, "CWE-89");
+  const events = readRecord(result.recordDir).events;
+  assert.equal(events.filter((e) => e.type === "model.exchange").length, 2);
+  const retry = events.find((e) => e.type === "probe.retry")!;
+  assert.deepEqual(retry.data.detail.errors, ["findings[0].cwe"]);
+  assert.deepEqual(finished.malformedAttempts, [{ turn: 1, detail: { errors: ["findings[0].cwe"] } }]);
+});
+
+test("two malformed responses give a malformed outcome, both recorded, and the retry tells the model why", async () => {
+  const endpoint = scriptedEndpoint({
+    replies: [
+      { content: [text("Looks fine to me.")], stopReason: "end_turn" },
+      { content: [toolUse("report_findings", { findings: "none", observations: [] })], stopReason: "tool_use" },
+    ],
+  });
+  const result = await runScan({
+    configuration: smokeConfig(),
+    archive: makeArchive({ "routes/login.ts": LOGIN_TS }),
+    endpoint,
+    driver: unattendedDriver(),
+    recordsDir: tempDir(),
+  });
+  const events = readRecord(result.recordDir).events;
+  const finished = events.find((e) => e.type === "probe.finished")!.data;
+  assert.equal(finished.outcome, "malformed");
+  assert.deepEqual(finished.findings, []);
+  assert.equal(finished.malformedAttempts.length, 2);
+  assert.equal(events.filter((e) => e.type === "model.exchange").length, 2);
+  assert.equal(events.filter((e) => e.type === "probe.retry").length, 1);
+  // The retry carries the malformed reply and a correction naming report_findings.
+  const second = endpoint.requests[1].messages;
+  assert.equal(second.length, 3);
+  assert.deepEqual(second[1].content, [text("Looks fine to me.")]);
+  assert.match(JSON.stringify(second[2].content), /report_findings/);
 });
 
 test("a report with a missing or invalid field is malformed and names the field", async () => {
   const { cwe: _cwe, ...noCwe } = validFinding;
   const bad = { ...validFinding, owasp: "A11", severity: "catastrophic" };
+  const badReport = { findings: [noCwe, bad], observations: [] };
   const { finished } = await smokeWith([
-    { content: [toolUse("report_findings", { findings: [noCwe, bad], observations: [] })], stopReason: "tool_use" },
+    { content: [toolUse("report_findings", badReport)], stopReason: "tool_use" },
+    { content: [toolUse("report_findings", badReport)], stopReason: "tool_use" },
   ]);
   assert.equal(finished.outcome, "malformed");
   assert.deepEqual(finished.detail.errors, ["findings[0].cwe", "findings[1].owasp", "findings[1].severity"]);

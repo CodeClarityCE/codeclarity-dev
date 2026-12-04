@@ -1,0 +1,67 @@
+{
+  "mode": "smoke",
+  "target": {
+    "name": "OWASP Juice Shop v20.5.0",
+    "repositoryUrl": "https://github.com/juice-shop/juice-shop",
+    "commit": "ab1f9935be5aaaaab0e9f9cfe5daf6f237764f23",
+    "diffSha256": null,
+    "treeHash": null,
+    "archiveSha256": "c1f2169b5b639d0e3313f5095f9672ca2c4d481f574d04e7e4c8c9708865859c"
+  },
+  "endpoint": {
+    "provider": "ollama",
+    "baseUrl": "http://host.docker.internal:11434",
+    "model": "qwen4-scan:35b-a3b-nvfp4-128k",
+    "baseModel": "qwen4:35b-a3b-nvfp4",
+    "quantization": "nvfp4",
+    "contextLength": 131072,
+    "temperature": 1,
+    "topP": 0.95,
+    "topK": 20,
+    "minP": 0,
+    "seed": 4242,
+    "reasoningEffort": "high",
+    "maxTokens": 32768,
+    "fallback": "off"
+  },
+  "prompts": {
+    "system": "system.md",
+    "probe": "probe.md"
+  },
+  "attackFocusCatalog": [
+    "injection",
+    "xss",
+    "path-traversal",
+    "ssrf",
+    "broken-access-control",
+    "unsafe-deserialization",
+    "open"
+  ],
+  "slices": [
+    {
+      "id": "S1",
+      "title": "User login",
+      "entryPoints": ["routes/login.ts", "server.ts"],
+      "description": "POST /rest/user/login: email and password from the request body, checked against the Users table."
+    }
+  ],
+  "attackFocus": "injection",
+  "limits": {
+    "maxToolTurnsPerProbe": 25,
+    "toolResultMaxBytes": 65536
+  },
+  "priceTable": {
+    "claude-opus-5-5": {
+      "inputPerMTok": 4,
+      "outputPerMTok": 20,
+      "cacheReadPerMTok": 0.2,
+      "cacheWritePerMTok": 8
+    },
+    "qwen4-scan:35b-a3b-nvfp4-128k": {
+      "inputPerMTok": 0,
+      "outputPerMTok": 0,
+      "cacheReadPerMTok": 0,
+      "cacheWritePerMTok": 0
+    }
+  }
+}
