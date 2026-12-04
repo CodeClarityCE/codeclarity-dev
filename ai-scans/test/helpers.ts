@@ -5,6 +5,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import type { ScanConfiguration } from "../src/config.ts";
+import type { SandboxedTools } from "../src/toolchain.ts";
+import { ensureTools } from "../src/toolchain.ts";
 
 export const sha256 = (data: string | Buffer): string => createHash("sha256").update(data).digest("hex");
 
@@ -118,3 +120,13 @@ export const validFinding = {
   severity: "critical",
   citations: [{ file: "routes/login.ts", startLine: 5, endLine: 5, quote: "sequelize.query(`SELECT * FROM Users" }],
 };
+
+// Installs the pinned tools into the shared cache once; null when that is impossible here.
+export async function sandboxedTools(): Promise<SandboxedTools | null> {
+  try {
+    return await ensureTools();
+  } catch (err) {
+    process.stderr.write(`sandboxed tools unavailable: ${(err as Error).message}\n`);
+    return null;
+  }
+}

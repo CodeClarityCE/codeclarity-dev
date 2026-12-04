@@ -2,7 +2,21 @@
 
 Throwaway proof of concept harness for AI scans ([spec #476](https://github.com/CodeClarityCE/codeclarity-dev/issues/476)). It lives on the `prototype/ai-scans` branch only and is never merged. Terms (AI scan, probe, slice, attack focus, scan record, source state) are defined under "AI scans" in the root `GLOSSARY.md`.
 
-It needs Node 26 and nothing else: Node runs the TypeScript directly, and there are no npm dependencies. This folder is outside the root pnpm workspace.
+It needs Node 26, bubblewrap (`bwrap`), `tar` and `unzip`: Node runs the TypeScript directly, and there are no npm dependencies. This folder is outside the root pnpm workspace.
+
+## Search tools and containment
+
+The model can search with ripgrep (`search_code`) and Semgrep (`semgrep_scan`) besides `read_file` and `list_directory`. Install the pinned tools once (scans and tests also install them on first use):
+
+```sh
+node src/cli.ts setup-tools
+```
+
+This downloads ripgrep 16.0.0 (static musl build), the Semgrep 1.188.0 wheel and the `javascript` and `typescript` rules of `semgrep/semgrep-rules` at a pinned commit, checks each sha256 and unpacks them into `$AI_SCANS_TOOLS_DIR`, else `~/.cache/ai-scans/tools`. Only `semgrep-core` is taken from the wheel and run as `osemgrep` (`--experimental`), so neither Python nor pip is needed. Pins live in `src/toolchain.ts`.
+
+Each tool call runs in bubblewrap with every namespace unshared (no network), an empty environment and read-only mounts of the archive (at `/src`) and the tool. Semgrep also gets the system `/usr/lib` (it links against glibc), `uname` (it runs `uname -s` at start) and the CA bundle (it loads one at start, though it has no network to use it on). ripgrep takes only a pattern and a path, with fixed flags (`--no-config`, no ignore files from the repo, no symlink following, no `--pre`); a pattern starting with `-` is refused. Semgrep runs only the pinned rule set and ignores `.semgrepignore` and `.gitignore`. Paths are confined to the archive like the other tools.
+
+Every result is capped at `limits.toolResultMaxBytes` and shown to the model between `<<<PROJECT DATA <nonce>: ...` and `PROJECT DATA <nonce> ENDS>>>` lines, with a fresh random nonce per result. A path in a tool's output that falls outside the archive is a containment failure: the result is withheld, a `containment.failure` event is recorded with `blocksNote: true`, and `scan.finished` and the CLI report it. Model text printed by the CLI has control characters, bidi overrides and zero-width characters stripped.
 
 ## Tests
 
@@ -39,13 +53,15 @@ Scan records go to `--records-dir`, else `$AI_SCANS_RECORDS_DIR`, else `~/ai-sca
 - `src/endpoint.ts`, `src/endpoints/`: the model endpoint interface and its adapters (Anthropic over plain HTTP, scripted fake).
 - `src/driver.ts`, `src/drivers/`: the checkpoint driver interface and its adapters (unattended, scripted).
 - `src/stages/probe.ts`: one probe, a tool loop that ends with `report_findings`.
-- `src/tools.ts`: `read_file` and `list_directory`, confined to the extracted archive (symlinks resolved).
+- `src/tools.ts`: `read_file`, `list_directory`, `search_code` and `semgrep_scan`, confined to the extracted archive (symlinks resolved).
+- `src/sandbox.ts`, `src/toolchain.ts`: the bubblewrap runner, and the pinned tool downloads.
+- `src/summary.ts`, `src/text.ts`: what the CLI prints, with model text made plain.
 - `src/record.ts`, `src/redact.ts`: the scan record (`scan.json` header, hash-chained `events.jsonl`), with keys and auth headers redacted.
 - `prompts/`: prompt templates, pinned by sha256 in each scan record header.
 - `configs/`: scan configurations.
 
 ## Scan record
 
-`scan.json` pins the source state (repository, commit, diff and tree hashes, archive sha256), the harness commit (and whether the folder was dirty), each prompt template's sha256, the endpoint settings (fallback off), the price table, the mode, the driver and the whole frozen scan configuration.
+`scan.json` pins the source state (repository, commit, diff and tree hashes, archive sha256), the harness commit (and whether the folder was dirty), each prompt template's sha256, the endpoint settings (fallback off), the price table, the ripgrep and Semgrep pins (version, download sha256, rules repository, commit, archive sha256, folders and rule-set hash), the mode, the driver and the whole frozen scan configuration.
 
-`events.jsonl` has one event per line: `{seq, type, time, prevHash, data}`. The first event's `prevHash` is the sha256 of the `scan.json` bytes; each later one is the sha256 of the previous line. Event types so far: `scan.started`, `probe.started`, `model.exchange` (redacted request and response, response id, serving model, stop reason, tokens, latency, cost), `tool.call` (including refusals with their reason), `probe.finished` (outcome: findings, no-findings, malformed, refusal, error or turn-limit), `checkpoint` and `scan.finished`.
+`events.jsonl` has one event per line: `{seq, type, time, prevHash, data}`. The first event's `prevHash` is the sha256 of the `scan.json` bytes; each later one is the sha256 of the previous line. Event types so far: `scan.started`, `probe.started`, `model.exchange` (redacted request and response, response id, serving model, stop reason, tokens, latency, cost), `tool.call` (including refusals and capped results with their reason), `containment.failure`, `probe.finished` (outcome: findings, no-findings, malformed, refusal, error or turn-limit), `checkpoint` and `scan.finished`.

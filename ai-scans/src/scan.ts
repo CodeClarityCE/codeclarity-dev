@@ -9,14 +9,17 @@ import { round } from "./cost.ts";
 import type { CheckpointDriver } from "./driver.ts";
 import type { ModelEndpoint } from "./endpoint.ts";
 import { emptyUsage } from "./endpoint.ts";
-import type { Finding } from "./findings.ts";
+import type { Finding, Observation } from "./findings.ts";
 import type { HarnessPin } from "./harness.ts";
 import { harnessPin } from "./harness.ts";
 import { DEFAULT_PROMPTS_DIR, loadTemplates, render } from "./prompts.ts";
 import { RECORD_FORMAT, ScanRecordWriter } from "./record.ts";
-import type { ScanContext, Spend } from "./stages/context.ts";
+import type { Containment, ScanContext, Spend } from "./stages/context.ts";
 import type { ProbeOutcome } from "./stages/probe.ts";
 import { runProbe } from "./stages/probe.ts";
+import type { SandboxedTools } from "./toolchain.ts";
+import { toolPins } from "./toolchain.ts";
+import type { ToolboxOptions } from "./tools.ts";
 import { createToolbox } from "./tools.ts";
 
 export interface ScanInput {
@@ -29,6 +32,10 @@ export interface ScanInput {
   recordsDir: string;
   promptsDir?: string;
   harness?: HarnessPin;
+  // Pinned ripgrep and Semgrep (see toolchain.ts); without them the model only gets read_file and list_directory.
+  tools?: SandboxedTools;
+  // Replaces the sandbox runner for tool subprocesses (tests only).
+  toolRunner?: ToolboxOptions["run"];
   now?: () => Date;
 }
 
@@ -36,8 +43,11 @@ export interface ScanResult {
   recordDir: string;
   header: Record<string, unknown>;
   findings: Finding[];
+  // Injection-looking text the model reported; recorded, never counted as findings.
+  observations: Observation[];
   probes: Array<{ probeId: string; outcome: ProbeOutcome }>;
   spend: Spend;
+  containment: Containment;
 }
 
 export async function runScan(input: ScanInput): Promise<ScanResult> {
@@ -73,8 +83,7 @@ export async function runScan(input: ScanInput): Promise<ScanResult> {
       ),
       endpoint: input.endpoint.settings,
       priceTable: config.priceTable,
-      // Semgrep is pinned here once the sandboxed tools exist.
-      semgrep: null,
+      ...toolPins(input.tools),
       driver: input.driver.name,
       configuration: config,
     };
@@ -87,21 +96,26 @@ export async function runScan(input: ScanInput): Promise<ScanResult> {
       endpoint: input.endpoint,
       driver: input.driver,
       record,
-      toolbox: createToolbox(archive.root, config.limits.toolResultMaxBytes),
+      toolbox: createToolbox(archive.root, config.limits.toolResultMaxBytes, {
+        tools: input.tools,
+        run: input.toolRunner,
+      }),
       templates,
       spend: { usage: emptyUsage(), costUsd: 0, probes: 0 },
+      containment: { failures: 0, blocksNote: false },
       nextProbeId: () => `P${++probeCounter}`,
     };
 
     await record.append("scan.started", { scanId, mode: config.mode });
-    const { findings, probes } = await smoke(ctx);
+    const { findings, observations, probes } = await smoke(ctx);
     const spend = { ...ctx.spend, costUsd: round(ctx.spend.costUsd) };
     await record.append("scan.finished", {
       findings,
       probes,
       totals: { ...spend.usage, costUsd: spend.costUsd, probes: spend.probes },
+      containment: ctx.containment,
     });
-    return { recordDir: record.dir, header, findings, probes, spend };
+    return { recordDir: record.dir, header, findings, observations, probes, spend, containment: ctx.containment };
   } finally {
     await archive.cleanup();
   }
@@ -128,7 +142,11 @@ async function smoke(ctx: ScanContext) {
     prompt,
   });
   const findings = await reviewFindings(ctx, result.findings);
-  return { findings, probes: [{ probeId: result.probeId, outcome: result.outcome }] };
+  return {
+    findings,
+    observations: result.observations,
+    probes: [{ probeId: result.probeId, outcome: result.outcome }],
+  };
 }
 
 // The findings checkpoint: the driver may reject findings; the decision and its time are recorded.

@@ -5,6 +5,7 @@ import type { ContentBlock, Message, Usage } from "../endpoint.ts";
 import { emptyUsage } from "../endpoint.ts";
 import type { Finding, Observation } from "../findings.ts";
 import { parseReport, REPORT_TOOL, reportToolDefinition } from "../findings.ts";
+import { wrapAsData } from "../tools.ts";
 import type { ScanContext } from "./context.ts";
 
 export type ProbeOutcome = "findings" | "no-findings" | "malformed" | "refusal" | "error" | "turn-limit";
@@ -96,10 +97,23 @@ export async function runProbe(ctx: ScanContext, spec: ProbeSpec): Promise<Probe
     for (const use of toolUses) {
       const result = await ctx.toolbox.call(use.name, use.input);
       await ctx.record.append("tool.call", { probeId, toolUseId: use.id, name: use.name, input: use.input, ...result });
+      if (result.outcome === "containment-failure") {
+        ctx.containment.failures += 1;
+        ctx.containment.blocksNote = true;
+        await ctx.record.append("containment.failure", {
+          probeId,
+          toolUseId: use.id,
+          name: use.name,
+          reason: result.reason,
+          blocksNote: true,
+        });
+      }
       results.push(
         result.outcome === "ok"
-          ? { type: "tool_result", toolUseId: use.id, content: result.content, isError: false }
-          : { type: "tool_result", toolUseId: use.id, content: `refused: ${result.reason}`, isError: true },
+          ? { type: "tool_result", toolUseId: use.id, content: wrapAsData(use.name, result.content), isError: false }
+          : result.outcome === "refused"
+            ? { type: "tool_result", toolUseId: use.id, content: `refused: ${result.reason}`, isError: true }
+            : { type: "tool_result", toolUseId: use.id, content: "refused: the result was withheld", isError: true },
       );
     }
     messages.push({ role: "user", content: results });

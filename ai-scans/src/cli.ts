@@ -11,12 +11,17 @@ import { loadConfiguration } from "./config.ts";
 import { unattendedDriver } from "./drivers/unattended.ts";
 import { anthropicEndpoint } from "./endpoints/anthropic.ts";
 import { runScan } from "./scan.ts";
+import { formatScanSummary } from "./summary.ts";
+import { ensureTools } from "./toolchain.ts";
 import { plain } from "./text.ts";
 
 const USAGE = `usage:
   node src/cli.ts scan --config <file.json> --archive <source.tar.gz> [--records-dir <dir>]
+  node src/cli.ts setup-tools
   node src/cli.ts fetch-archive --repo <owner/name> --commit <sha> [--out <dir>]
 
+setup-tools installs the pinned ripgrep, Semgrep and Semgrep rules into $AI_SCANS_TOOLS_DIR,
+else ~/.cache/ai-scans/tools (scan does the same before it starts).
 Scan records go to --records-dir, else $AI_SCANS_RECORDS_DIR, else ~/ai-scans-records.
 The Anthropic endpoint reads its key from ANTHROPIC_API_KEY.`;
 
@@ -40,20 +45,11 @@ async function scan(args: string[]): Promise<void> {
     archive: values.archive,
     endpoint,
     driver: unattendedDriver(),
+    tools: await ensureTools(),
     recordsDir,
   });
-  const out = [
-    `scan record: ${result.recordDir}`,
-    `probes: ${result.probes.map((p) => `${p.probeId} ${p.outcome}`).join(", ")}`,
-    `tokens: in ${result.spend.usage.inputTokens}, out ${result.spend.usage.outputTokens}, cache read ${result.spend.usage.cacheReadTokens}, cache write ${result.spend.usage.cacheWriteTokens}`,
-    `cost: $${result.spend.costUsd.toFixed(4)}`,
-    `findings: ${result.findings.length}`,
-    ...result.findings.map(
-      (f) => `  ${f.id} ${f.severity} ${f.cwe} ${f.file}:${f.startLine}-${f.endLine} ${f.explanation}`,
-    ),
-  ];
-  // Model text can carry escape sequences from the scanned code; print it plain.
-  process.stdout.write(out.map(plain).join("\n") + "\n");
+  // Model text can carry escape sequences from the scanned code; the summary prints it plain.
+  process.stdout.write(formatScanSummary(result));
   if (result.probes.some((p) => p.outcome === "error")) {
     throw new Error("a probe failed at the endpoint; its response is in the scan record");
   }
@@ -84,7 +80,24 @@ async function fetchArchive(args: string[]): Promise<void> {
 
 class UsageError extends Error {}
 
-const commands: Record<string, (args: string[]) => Promise<void>> = { scan, "fetch-archive": fetchArchive };
+async function setupTools(): Promise<void> {
+  const tools = await ensureTools();
+  process.stdout.write(
+    [
+      `bwrap: ${tools.bwrap}`,
+      `ripgrep ${tools.ripgrep.version}: ${tools.ripgrep.bin}`,
+      `semgrep ${tools.semgrep.version}: ${tools.semgrep.dir}`,
+      `semgrep rules ${tools.semgrep.rules.commit} (${tools.semgrep.rules.folders.join(", ")}): ${tools.semgrep.rules.dir}`,
+      `rule set sha256: ${tools.semgrep.rules.ruleSetSha256}`,
+    ].join("\n") + "\n",
+  );
+}
+
+const commands: Record<string, (args: string[]) => Promise<void>> = {
+  scan,
+  "fetch-archive": fetchArchive,
+  "setup-tools": setupTools,
+};
 
 const [command, ...rest] = process.argv.slice(2);
 const handler = commands[command ?? ""];

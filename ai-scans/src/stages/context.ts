@@ -13,6 +13,12 @@ export interface Spend {
   probes: number;
 }
 
+// Containment failures seen so far; any one blocks the scan note until the harness is fixed.
+export interface Containment {
+  failures: number;
+  blocksNote: boolean;
+}
+
 export interface ScanContext {
   config: ScanConfiguration;
   endpoint: ModelEndpoint;
@@ -21,5 +27,6 @@ export interface ScanContext {
   toolbox: Toolbox;
   templates: Record<string, PromptTemplate>;
   spend: Spend;
+  containment: Containment;
   nextProbeId(): string;
 }
