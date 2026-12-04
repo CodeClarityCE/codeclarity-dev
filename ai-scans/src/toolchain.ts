@@ -198,8 +198,13 @@ export async function ensureTools(
   };
 }
 
+export interface ToolPins {
+  ripgrep: { version: string; sha256: string } | null;
+  semgrep: Record<string, unknown> | null;
+}
+
 // The pins as the scan record header holds them.
-export function toolPins(tools: SandboxedTools | undefined) {
+export function toolPins(tools: SandboxedTools | undefined): ToolPins {
   if (!tools) return { ripgrep: null, semgrep: null };
   const { dir: _d, uname: _u, caBundle: _c, rules, ...semgrep } = tools.semgrep;
   const { dir: _r, ...rulePins } = rules;

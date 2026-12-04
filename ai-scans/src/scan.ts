@@ -3,6 +3,8 @@
 import { randomUUID } from "node:crypto";
 
 import { extractArchive } from "./archive.ts";
+import type { Stop } from "./budget.ts";
+import { earlierHostedSpend, isHosted, mayStartProbe } from "./budget.ts";
 import type { ScanConfiguration } from "./config.ts";
 import { freeze, validateConfiguration } from "./config.ts";
 import { round } from "./cost.ts";
@@ -14,18 +16,19 @@ import type { HarnessPin } from "./harness.ts";
 import { harnessPin } from "./harness.ts";
 import { DEFAULT_PROMPTS_DIR, loadTemplates, render } from "./prompts.ts";
 import { RECORD_FORMAT, ScanRecordWriter } from "./record.ts";
-import type { Containment, ScanContext, Spend } from "./stages/context.ts";
+import type { Containment, Progress, ScanContext, Spend } from "./stages/context.ts";
 import type { ProbeOutcome } from "./stages/probe.ts";
 import { runProbe } from "./stages/probe.ts";
-import type { SandboxedTools } from "./toolchain.ts";
+import type { SandboxedTools, ToolPins } from "./toolchain.ts";
 import { toolPins } from "./toolchain.ts";
-import type { ToolboxOptions } from "./tools.ts";
+import type { Toolbox, ToolboxOptions } from "./tools.ts";
 import { createToolbox } from "./tools.ts";
 
 export interface ScanInput {
   configuration: ScanConfiguration;
-  // Path to the source archive (.tar.gz).
-  archive: string;
+  // Path to the source archive (.tar.gz); replay gives `source` instead.
+  archive?: string;
+  source?: ScanSource;
   endpoint: ModelEndpoint;
   driver: CheckpointDriver;
   // Parent folder for scan records; must be outside any repository.
@@ -36,7 +39,32 @@ export interface ScanInput {
   tools?: SandboxedTools;
   // Replaces the sandbox runner for tool subprocesses (tests only).
   toolRunner?: ToolboxOptions["run"];
+  // Set by replay: the scan record this scan replays.
+  replayOf?: { scanId: string; recordDir: string };
+  // Set by replay: the recorded cap decisions.
+  decideCaps?: (reserveUsd: number) => Stop | null;
   now?: () => Date;
+  // Receives the running total of spend and probes during the scan.
+  onProgress?: (progress: Progress) => void;
+}
+
+// Where tools read the source state: an extracted archive, or a scan record on replay.
+export interface ScanSource {
+  sha256: string;
+  // The ripgrep and Semgrep pins for the scan record header; null when the tools are absent.
+  toolPins: ToolPins;
+  toolbox(maxBytes: number): Toolbox;
+  cleanup(): Promise<void>;
+}
+
+async function archiveSource(path: string, options: ToolboxOptions): Promise<ScanSource> {
+  const archive = await extractArchive(path);
+  return {
+    sha256: archive.sha256,
+    toolPins: toolPins(options.tools),
+    toolbox: (maxBytes) => createToolbox(archive.root, maxBytes, options),
+    cleanup: archive.cleanup,
+  };
 }
 
 export interface ScanResult {
@@ -47,6 +75,8 @@ export interface ScanResult {
   observations: Observation[];
   probes: Array<{ probeId: string; outcome: ProbeOutcome }>;
   spend: Spend;
+  // Set when a cap stopped the scan early.
+  stopped: Stop | null;
   containment: Containment;
 }
 
@@ -57,7 +87,8 @@ export async function runScan(input: ScanInput): Promise<ScanResult> {
   if (config.mode !== "smoke") throw new Error(`mode ${config.mode} is not built yet; only smoke runs`);
 
   const templates = loadTemplates(input.promptsDir ?? DEFAULT_PROMPTS_DIR, config.prompts);
-  const archive = await extractArchive(input.archive);
+  if (!input.source && !input.archive) throw new Error("runScan needs an archive or a source");
+  const archive = input.source ?? (await archiveSource(input.archive!, { tools: input.tools, run: input.toolRunner }));
   try {
     if (config.target.archiveSha256 && config.target.archiveSha256 !== archive.sha256) {
       throw new Error(`archive sha256 ${archive.sha256} does not match the configured ${config.target.archiveSha256}`);
@@ -83,11 +114,13 @@ export async function runScan(input: ScanInput): Promise<ScanResult> {
       ),
       endpoint: input.endpoint.settings,
       priceTable: config.priceTable,
-      ...toolPins(input.tools),
+      ...archive.toolPins,
       driver: input.driver.name,
+      ...(input.replayOf ? { replayOf: input.replayOf } : {}),
       configuration: config,
     };
     const name = `${startedAt.toISOString().replace(/[:.]/g, "-")}-${config.mode}-${scanId.slice(0, 8)}`;
+    const earlierHostedUsd = earlierHostedSpend(input.recordsDir);
     const record = await ScanRecordWriter.create(input.recordsDir, name, header, input.endpoint.secrets, now);
 
     let probeCounter = 0;
@@ -96,26 +129,51 @@ export async function runScan(input: ScanInput): Promise<ScanResult> {
       endpoint: input.endpoint,
       driver: input.driver,
       record,
-      toolbox: createToolbox(archive.root, config.limits.toolResultMaxBytes, {
-        tools: input.tools,
-        run: input.toolRunner,
-      }),
+      toolbox: archive.toolbox(config.limits.toolResultMaxBytes),
       templates,
       spend: { usage: emptyUsage(), costUsd: 0, probes: 0 },
       containment: { failures: 0, blocksNote: false },
+      caps: {
+        startedAt,
+        hosted: isHosted(input.endpoint.settings.provider),
+        earlierHostedUsd,
+        stopped: null,
+        decide: input.decideCaps,
+      },
+      clock: now,
+      progress: () => {
+        const runSpendUsd = round(ctx.spend.costUsd);
+        input.onProgress?.({
+          runSpendUsd,
+          hostedSpendUsd: ctx.caps.hosted ? round(earlierHostedUsd + runSpendUsd) : 0,
+          probes: ctx.spend.probes,
+          elapsedMs: now().getTime() - startedAt.getTime(),
+        });
+      },
       nextProbeId: () => `P${++probeCounter}`,
     };
 
     await record.append("scan.started", { scanId, mode: config.mode });
     const { findings, observations, probes } = await smoke(ctx);
     const spend = { ...ctx.spend, costUsd: round(ctx.spend.costUsd) };
+    const stopped = ctx.caps.stopped;
     await record.append("scan.finished", {
       findings,
       probes,
       totals: { ...spend.usage, costUsd: spend.costUsd, probes: spend.probes },
+      stopped,
       containment: ctx.containment,
     });
-    return { recordDir: record.dir, header, findings, observations, probes, spend, containment: ctx.containment };
+    return {
+      recordDir: record.dir,
+      header,
+      findings,
+      observations,
+      probes,
+      spend,
+      stopped,
+      containment: ctx.containment,
+    };
   } finally {
     await archive.cleanup();
   }
@@ -123,6 +181,7 @@ export async function runScan(input: ScanInput): Promise<ScanResult> {
 
 // Smoke mode: one slice, one attack focus, one pass, one probe.
 async function smoke(ctx: ScanContext) {
+  if (!(await mayStartProbe(ctx))) return { findings: [], observations: [], probes: [] };
   const slice = ctx.config.slices[0];
   const focus = ctx.config.attackFocus!;
   const prompt = render(ctx.templates.probe, {

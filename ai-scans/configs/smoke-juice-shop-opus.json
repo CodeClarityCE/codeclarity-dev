@@ -45,12 +45,23 @@
     "maxToolTurnsPerProbe": 25,
     "toolResultMaxBytes": 65536
   },
+  "budget": {
+    "runCapUsd": 10,
+    "probeReserveUsd": 5,
+    "hostedTotalCapUsd": 200
+  },
   "priceTable": {
     "claude-opus-5-5": {
       "inputPerMTok": 4,
       "outputPerMTok": 20,
       "cacheReadPerMTok": 0.2,
       "cacheWritePerMTok": 8
+    },
+    "qwen4-scan:35b-a3b-nvfp4-128k": {
+      "inputPerMTok": 0,
+      "outputPerMTok": 0,
+      "cacheReadPerMTok": 0,
+      "cacheWritePerMTok": 0
     }
   }
 }

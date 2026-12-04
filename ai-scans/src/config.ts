@@ -2,6 +2,8 @@
 
 import { readFileSync } from "node:fs";
 
+import type { BudgetConfig } from "./budget.ts";
+
 export type ScanMode = "smoke" | "unattended" | "companion" | "brute-force";
 
 export interface Slice {
@@ -23,8 +25,26 @@ export interface AnthropicEndpointConfig {
   fallback: "off";
 }
 
-// Ollama joins this union in its own ticket.
-export type EndpointConfig = AnthropicEndpointConfig;
+// Qwen through Ollama's OpenAI-compatible endpoint. `model` is the custom tag that sets num_ctx.
+export interface OllamaEndpointConfig {
+  provider: "ollama";
+  baseUrl: string;
+  model: string;
+  baseModel: string;
+  // Declared, since Ollama leaves quantization_level empty for some MLX models.
+  quantization: string;
+  contextLength: number;
+  temperature: number;
+  topP: number;
+  topK: number;
+  minP: number;
+  seed: number;
+  reasoningEffort: "low" | "medium" | "high" | "xhigh" | "max";
+  maxTokens: number;
+  fallback: "off";
+}
+
+export type EndpointConfig = AnthropicEndpointConfig | OllamaEndpointConfig;
 
 export interface Price {
   inputPerMTok: number;
@@ -51,6 +71,7 @@ export interface ScanConfiguration {
   slices: Slice[];
   attackFocus?: string;
   limits: { maxToolTurnsPerProbe: number; toolResultMaxBytes: number };
+  budget: BudgetConfig;
   priceTable: Record<string, Price>;
 }
 
@@ -68,10 +89,19 @@ export function validateConfiguration(c: ScanConfiguration): void {
   if (!c.target?.repositoryUrl || !c.target?.commit) fail("target needs repositoryUrl and commit");
   if (!c.endpoint?.provider || !c.endpoint?.model) fail("endpoint needs provider and model");
   if (c.endpoint.fallback !== "off") fail("endpoint fallback must be off");
+  if (c.endpoint.provider === "ollama") {
+    if (!c.endpoint.baseModel || !(c.endpoint.contextLength > 0))
+      fail("ollama endpoint needs baseModel and contextLength");
+    if (!Number.isInteger(c.endpoint.seed)) fail("ollama endpoint needs a fixed integer seed");
+  }
   if (!c.prompts?.system || !c.prompts?.probe) fail("prompts needs system and probe");
   if (!Array.isArray(c.attackFocusCatalog) || c.attackFocusCatalog.length === 0) fail("attackFocusCatalog is empty");
   if (!c.priceTable?.[c.endpoint.model]) fail(`priceTable has no entry for ${c.endpoint.model}`);
   if (!(c.limits?.maxToolTurnsPerProbe > 0) || !(c.limits?.toolResultMaxBytes > 0)) fail("limits must be positive");
+  const b = c.budget;
+  if (!(b?.runCapUsd > 0) || !(b?.probeReserveUsd > 0) || !(b?.hostedTotalCapUsd > 0))
+    fail("budget needs positive runCapUsd, probeReserveUsd and hostedTotalCapUsd");
+  if (b.wallClockHours !== undefined && !(b.wallClockHours > 0)) fail("budget.wallClockHours must be positive");
   if (c.mode === "smoke") {
     if (c.slices?.length !== 1) fail("smoke mode takes exactly one slice");
     if (!c.attackFocus || !c.attackFocusCatalog.includes(c.attackFocus))

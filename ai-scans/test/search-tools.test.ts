@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import { unattendedDriver } from "../src/drivers/unattended.ts";
 import { scriptedEndpoint, toolUse } from "../src/endpoints/fake.ts";
+import { replayScan } from "../src/replay.ts";
 import { runScan } from "../src/scan.ts";
 import { LOGIN_TS, makeArchive, readRecord, sandboxedTools, smokeConfig, tempDir } from "./helpers.ts";
 
@@ -92,3 +93,29 @@ test(
     assert.match(record.header.semgrep.ruleSetSha256, /^[0-9a-f]{64}$/);
   },
 );
+
+test("a scan that used the search tools replays from its record, pins included", { skip }, async () => {
+  const archive = makeArchive({ "routes/login.ts": LOGIN_TS });
+  const endpoint = scriptedEndpoint({
+    replies: [
+      {
+        content: [toolUse("search_code", { pattern: "query", path: "." }), toolUse("semgrep_scan", { path: "." })],
+        stopReason: "tool_use",
+      },
+      report,
+    ],
+  });
+  const original = await runScan({
+    configuration: smokeConfig(),
+    archive,
+    endpoint,
+    driver: unattendedDriver(),
+    recordsDir: tempDir(),
+    tools: tools!,
+  });
+  const replay = await replayScan({ recordDir: original.recordDir, recordsDir: tempDir() });
+  assert.deepEqual(replay.probes, original.probes);
+  const header = readRecord(replay.recordDir).header;
+  assert.deepEqual(header.ripgrep, readRecord(original.recordDir).header.ripgrep);
+  assert.deepEqual(header.semgrep, readRecord(original.recordDir).header.semgrep);
+});

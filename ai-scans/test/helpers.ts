@@ -77,6 +77,7 @@ export function smokeConfig(overrides: Partial<ScanConfiguration> = {}): ScanCon
     ],
     attackFocus: "injection",
     limits: { maxToolTurnsPerProbe: 10, toolResultMaxBytes: 65536 },
+    budget: { runCapUsd: 10, probeReserveUsd: 2, hostedTotalCapUsd: 200 },
     priceTable: {
       "claude-opus-5-5": { inputPerMTok: 4, outputPerMTok: 20, cacheReadPerMTok: 0.2, cacheWritePerMTok: 8 },
     },
