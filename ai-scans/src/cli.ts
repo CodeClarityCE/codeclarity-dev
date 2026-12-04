@@ -8,13 +8,16 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
+import type { EndpointConfig } from "./config.ts";
 import { loadConfiguration } from "./config.ts";
 import { unattendedDriver } from "./drivers/unattended.ts";
+import type { ModelEndpoint } from "./endpoint.ts";
 import { anthropicEndpoint } from "./endpoints/anthropic.ts";
 import type { Finding } from "./findings.ts";
 import { lineage } from "./lineage.ts";
 import { readScanRecord } from "./record.ts";
 import { replayScan } from "./replay.ts";
+import { createModelTag, ollamaEndpoint } from "./endpoints/ollama.ts";
 import { runScan } from "./scan.ts";
 import { plain } from "./text.ts";
 
@@ -24,9 +27,11 @@ const USAGE = `usage:
   node src/cli.ts verify --record <scan record dir>
   node src/cli.ts lineage --record <scan record dir> --finding <id>
   node src/cli.ts fetch-archive --repo <owner/name> --commit <sha> [--out <dir>]
+  node src/cli.ts create-model --config <ollama-config.json>
 
 Scan records go to --records-dir, else $AI_SCANS_RECORDS_DIR, else ~/ai-scans-records.
-The Anthropic endpoint reads its key from ANTHROPIC_API_KEY.`;
+The Anthropic endpoint reads its key from ANTHROPIC_API_KEY.
+An Ollama scan needs the custom model tag from create-model, which sets the context size.`;
 
 async function scan(args: string[]): Promise<void> {
   const { values } = parseArgs({
@@ -37,11 +42,7 @@ async function scan(args: string[]): Promise<void> {
   const configuration = loadConfiguration(values.config);
   const recordsDir = values["records-dir"] ?? defaultRecordsDir();
 
-  if (configuration.endpoint.provider !== "anthropic")
-    throw new Error(`no adapter for ${configuration.endpoint.provider} yet`);
-  const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (!apiKey) throw new Error("ANTHROPIC_API_KEY is not set; the Anthropic endpoint needs it");
-  const endpoint = anthropicEndpoint(configuration.endpoint, { apiKey });
+  const endpoint = await endpointFor(configuration.endpoint);
 
   const result = await runScan({
     configuration,
@@ -105,6 +106,24 @@ async function showLineage(args: string[]): Promise<void> {
   process.stdout.write(out.map(plain).join("\n") + "\n");
 }
 
+async function endpointFor(config: EndpointConfig): Promise<ModelEndpoint> {
+  if (config.provider === "ollama") return ollamaEndpoint(config);
+  const apiKey = process.env.ANTHROPIC_API_KEY;
+  if (!apiKey) throw new Error("ANTHROPIC_API_KEY is not set; the Anthropic endpoint needs it");
+  return anthropicEndpoint(config, { apiKey });
+}
+
+// Creates the Ollama tag that pins the context size and sampling named in the configuration.
+async function createModel(args: string[]): Promise<void> {
+  const { values } = parseArgs({ args, options: { config: { type: "string" } } });
+  if (!values.config) throw new UsageError("create-model needs --config");
+  const { endpoint } = loadConfiguration(values.config);
+  if (endpoint.provider !== "ollama") throw new UsageError("create-model needs an Ollama endpoint configuration");
+  await createModelTag(endpoint);
+  const checked = await ollamaEndpoint(endpoint);
+  process.stdout.write(`${JSON.stringify(checked.settings, null, 2)}\n`);
+}
+
 async function fetchArchive(args: string[]): Promise<void> {
   const { values } = parseArgs({
     args,
@@ -136,6 +155,7 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
   verify,
   lineage: showLineage,
   "fetch-archive": fetchArchive,
+  "create-model": createModel,
 };
 
 const [command, ...rest] = process.argv.slice(2);

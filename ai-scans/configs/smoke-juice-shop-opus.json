@@ -56,6 +56,12 @@
       "outputPerMTok": 20,
       "cacheReadPerMTok": 0.2,
       "cacheWritePerMTok": 8
+    },
+    "qwen4-scan:35b-a3b-nvfp4-128k": {
+      "inputPerMTok": 0,
+      "outputPerMTok": 0,
+      "cacheReadPerMTok": 0,
+      "cacheWritePerMTok": 0
     }
   }
 }

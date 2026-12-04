@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
@@ -14,6 +15,29 @@ test("the shipped Juice Shop smoke configuration is valid", () => {
   assert.equal(config.mode, "smoke");
   assert.equal(config.endpoint.model, "claude-opus-5-5");
   assert.match(config.target.archiveSha256!, /^[0-9a-f]{64}$/);
+});
+
+test("the shipped Qwen smoke configuration matches the Opus one apart from the endpoint", () => {
+  const qwen = loadConfiguration(join(import.meta.dirname, "..", "configs", "smoke-juice-shop-qwen.json"));
+  const opus = loadConfiguration(SMOKE_CONFIG);
+  assert.equal(qwen.endpoint.provider, "ollama");
+  assert.equal(qwen.endpoint.model, "qwen4-scan:35b-a3b-nvfp4-128k");
+  assert.deepEqual({ ...qwen, endpoint: null }, { ...opus, endpoint: null });
+});
+
+test("scan against Ollama fails before any probe when the host cannot be reached", () => {
+  const dir = tempDir();
+  const config = loadConfiguration(join(import.meta.dirname, "..", "configs", "smoke-juice-shop-qwen.json"));
+  const file = join(dir, "qwen.json");
+  writeFileSync(file, JSON.stringify({ ...config, endpoint: { ...config.endpoint, baseUrl: "http://127.0.0.1:9" } }));
+  const run = spawnSync(
+    process.execPath,
+    [CLI, "scan", "--config", file, "--archive", "/nonexistent.tar.gz", "--records-dir", join(dir, "records")],
+    { encoding: "utf8" },
+  );
+  assert.notEqual(run.status, 0);
+  assert.match(run.stderr, /error:/);
+  assert.equal(existsSync(join(dir, "records")), false);
 });
 
 test("scan refuses to start against Anthropic without ANTHROPIC_API_KEY, before touching anything", () => {

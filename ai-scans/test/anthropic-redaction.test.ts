@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import type { AnthropicEndpointConfig } from "../src/config.ts";
 import { unattendedDriver } from "../src/drivers/unattended.ts";
 import { anthropicEndpoint } from "../src/endpoints/anthropic.ts";
 import { scriptedEndpoint, toolUse } from "../src/endpoints/fake.ts";
@@ -74,7 +75,10 @@ test("the Anthropic adapter records exactly the body it sent, with keys and auth
       usage: { input_tokens: 300, output_tokens: 400, cache_read_input_tokens: 2000, cache_creation_input_tokens: 0 },
     },
   ];
-  const endpoint = anthropicEndpoint(config.endpoint, { apiKey: API_KEY, fetch: fakeAnthropic(responses, sent) });
+  const endpoint = anthropicEndpoint(config.endpoint as AnthropicEndpointConfig, {
+    apiKey: API_KEY,
+    fetch: fakeAnthropic(responses, sent),
+  });
 
   const result = await runScan({
     configuration: config,
