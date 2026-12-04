@@ -1,13 +1,14 @@
 // Scan record: a scan.json header plus an append-only, hash-chained events.jsonl.
 
 import { createHash } from "node:crypto";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { appendFile, mkdir, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 
 import { redact } from "./redact.ts";
 
 export const RECORD_FORMAT = "ai-scan-record/1";
+const HEAD_FILE = "events.head";
 
 export interface ScanEvent<T = unknown> {
   seq: number;
@@ -76,10 +77,48 @@ export class ScanRecordWriter {
       const line = JSON.stringify(event);
       await appendFile(join(this.dir, "events.jsonl"), line + "\n");
       this.prevHash = sha256(line);
+      // The head file anchors the last event, which no later event hashes.
+      await writeFile(join(this.dir, HEAD_FILE), this.prevHash + "\n");
       this.seq += 1;
       return event;
     });
     this.queue = next.catch(() => undefined);
     return next;
   }
+}
+
+export interface VerifiedRecord {
+  dir: string;
+  header: Record<string, any>;
+  events: Array<ScanEvent<any>>;
+}
+
+// Reads a scan record and checks its hash chain; throws naming the first event that does not match.
+export function readScanRecord(dir: string): VerifiedRecord {
+  const headerText = readFileSync(join(dir, "scan.json"), "utf8");
+  const header = JSON.parse(headerText);
+  const lines = readFileSync(join(dir, "events.jsonl"), "utf8").split("\n");
+  if (lines.at(-1) === "") lines.pop();
+  const events: Array<ScanEvent<any>> = [];
+  let prevHash = sha256(headerText);
+  let prevName = "scan.json";
+  lines.forEach((line, i) => {
+    let event: ScanEvent<any>;
+    try {
+      event = JSON.parse(line);
+    } catch {
+      throw new Error(`hash chain broken: event ${i} (line ${i + 1}) is not valid JSON`);
+    }
+    if (event.prevHash !== prevHash || event.seq !== i) {
+      throw new Error(`hash chain broken: ${prevName} does not match the hash recorded in event ${i} (${event.type})`);
+    }
+    events.push(event);
+    prevHash = sha256(line);
+    prevName = `event ${i} (${event.type})`;
+  });
+  const headFile = join(dir, HEAD_FILE);
+  if (!existsSync(headFile)) throw new Error(`hash chain unanchored: ${HEAD_FILE} is missing`);
+  if (readFileSync(headFile, "utf8").trim() !== prevHash)
+    throw new Error(`hash chain broken: ${prevName} does not match the hash in ${HEAD_FILE}`);
+  return { dir, header, events };
 }

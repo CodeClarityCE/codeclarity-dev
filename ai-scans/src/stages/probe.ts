@@ -1,11 +1,15 @@
 // One probe: a model run with read-only tools that ends in report_findings.
 
+import { createHash } from "node:crypto";
+
 import { addUsage, costOf } from "../cost.ts";
-import type { ContentBlock, Message, Usage } from "../endpoint.ts";
+import type { ContentBlock, Message, ModelRequest, Usage } from "../endpoint.ts";
 import { emptyUsage } from "../endpoint.ts";
 import type { Finding, Observation } from "../findings.ts";
 import { parseReport, REPORT_TOOL, reportToolDefinition } from "../findings.ts";
 import type { ScanContext } from "./context.ts";
+
+const sha256 = (text: string): string => createHash("sha256").update(text).digest("hex");
 
 export type ProbeOutcome = "findings" | "no-findings" | "malformed" | "refusal" | "error" | "turn-limit";
 
@@ -51,7 +55,10 @@ export async function runProbe(ctx: ScanContext, spec: ProbeSpec): Promise<Probe
   };
 
   for (let turn = 1; turn <= ctx.config.limits.maxToolTurnsPerProbe; turn++) {
-    const exchange = await ctx.endpoint.send({ system: ctx.templates.system.text, messages, tools });
+    const request: ModelRequest = { system: ctx.templates.system.text, messages, tools };
+    // Hashed before sending, so replay can check it builds the same request.
+    const requestSha256 = sha256(JSON.stringify(request));
+    const exchange = await ctx.endpoint.send(request);
     const exchangeCost = price ? costOf(exchange.usage, price) : 0;
     usage = addUsage(usage, exchange.usage);
     costUsd += exchangeCost;
@@ -60,12 +67,15 @@ export async function runProbe(ctx: ScanContext, spec: ProbeSpec): Promise<Probe
     await ctx.record.append("model.exchange", {
       probeId,
       turn,
+      requestSha256,
       request: exchange.request,
       response: exchange.response,
       responseId: exchange.responseId,
       servingModel: exchange.servingModel,
       stopReason: exchange.stopReason,
       stopDetails: exchange.stopDetails ?? null,
+      // Normalised content, which replay hands back instead of calling the model.
+      content: exchange.content,
       usage: exchange.usage,
       latencyMs: exchange.latencyMs,
       costUsd: exchangeCost,

@@ -17,19 +17,39 @@ import { RECORD_FORMAT, ScanRecordWriter } from "./record.ts";
 import type { ScanContext, Spend } from "./stages/context.ts";
 import type { ProbeOutcome } from "./stages/probe.ts";
 import { runProbe } from "./stages/probe.ts";
+import type { Toolbox } from "./tools.ts";
 import { createToolbox } from "./tools.ts";
 
 export interface ScanInput {
   configuration: ScanConfiguration;
-  // Path to the source archive (.tar.gz).
-  archive: string;
+  // Path to the source archive (.tar.gz); replay gives `source` instead.
+  archive?: string;
+  source?: ScanSource;
   endpoint: ModelEndpoint;
   driver: CheckpointDriver;
   // Parent folder for scan records; must be outside any repository.
   recordsDir: string;
   promptsDir?: string;
   harness?: HarnessPin;
+  // Set by replay: the scan record this scan replays.
+  replayOf?: { scanId: string; recordDir: string };
   now?: () => Date;
+}
+
+// Where tools read the source state: an extracted archive, or a scan record on replay.
+export interface ScanSource {
+  sha256: string;
+  toolbox(maxBytes: number): Toolbox;
+  cleanup(): Promise<void>;
+}
+
+async function archiveSource(path: string): Promise<ScanSource> {
+  const archive = await extractArchive(path);
+  return {
+    sha256: archive.sha256,
+    toolbox: (maxBytes) => createToolbox(archive.root, maxBytes),
+    cleanup: archive.cleanup,
+  };
 }
 
 export interface ScanResult {
@@ -47,7 +67,8 @@ export async function runScan(input: ScanInput): Promise<ScanResult> {
   if (config.mode !== "smoke") throw new Error(`mode ${config.mode} is not built yet; only smoke runs`);
 
   const templates = loadTemplates(input.promptsDir ?? DEFAULT_PROMPTS_DIR, config.prompts);
-  const archive = await extractArchive(input.archive);
+  if (!input.source && !input.archive) throw new Error("runScan needs an archive or a source");
+  const archive = input.source ?? (await archiveSource(input.archive!));
   try {
     if (config.target.archiveSha256 && config.target.archiveSha256 !== archive.sha256) {
       throw new Error(`archive sha256 ${archive.sha256} does not match the configured ${config.target.archiveSha256}`);
@@ -76,6 +97,7 @@ export async function runScan(input: ScanInput): Promise<ScanResult> {
       // Semgrep is pinned here once the sandboxed tools exist.
       semgrep: null,
       driver: input.driver.name,
+      ...(input.replayOf ? { replayOf: input.replayOf } : {}),
       configuration: config,
     };
     const name = `${startedAt.toISOString().replace(/[:.]/g, "-")}-${config.mode}-${scanId.slice(0, 8)}`;
@@ -87,7 +109,7 @@ export async function runScan(input: ScanInput): Promise<ScanResult> {
       endpoint: input.endpoint,
       driver: input.driver,
       record,
-      toolbox: createToolbox(archive.root, config.limits.toolResultMaxBytes),
+      toolbox: archive.toolbox(config.limits.toolResultMaxBytes),
       templates,
       spend: { usage: emptyUsage(), costUsd: 0, probes: 0 },
       nextProbeId: () => `P${++probeCounter}`,
