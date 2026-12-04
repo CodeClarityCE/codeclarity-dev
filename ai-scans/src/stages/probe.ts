@@ -87,7 +87,8 @@ export async function runProbe<T = unknown>(ctx: ScanContext, spec: ProbeSpec<T>
     return { probeId, outcome, findings, items: items as T[], observations, usage, costUsd };
   };
 
-  for (let turn = 1; turn <= ctx.config.limits.maxToolTurnsPerProbe; turn++) {
+  // The retry turn does not count toward the turn limit.
+  for (let turn = 1; turn <= ctx.config.limits.maxToolTurnsPerProbe + malformedAttempts.length; turn++) {
     // Later calls carry a longer context, so the last call's cost is the least the next one may cost.
     if (turn > 1) {
       const stop = checkCaps(ctx, lastExchangeCost);
@@ -125,19 +126,27 @@ export async function runProbe<T = unknown>(ctx: ScanContext, spec: ProbeSpec<T>
     });
     ctx.progress();
 
-    if (exchange.response.status !== 200) return finish("error", [], [], { status: exchange.response.status });
-    if (exchange.stopReason === "refusal") return finish("refusal", [], [], exchange.stopDetails ?? null);
-
     const toolUses = exchange.content.filter((b) => b.type === "tool_use");
     const report = toolUses.find((b) => b.name === reportTool);
-    const malformed = async (detail: { errors?: string[]; reason?: string }) => {
+    const malformed = async (detail: Correction) => {
       malformedAttempts.push({ turn, detail });
       if (malformedAttempts.length > 1) return finish("malformed", [], [], detail);
       await ctx.record.append("probe.retry", { probeId, turn, detail });
-      messages.push({ role: "assistant", content: exchange.content });
+      if (exchange.content.length) messages.push({ role: "assistant", content: exchange.content });
       messages.push({ role: "user", content: correction(toolUses, detail, reportTool) });
       return null;
     };
+
+    // The endpoint could not read the model's response (Ollama's tool call parser), so nothing came back.
+    if (exchange.stopReason === "malformed") {
+      const reason = (exchange.stopDetails as { reason?: string } | undefined)?.reason ?? "unreadable response";
+      const done = await malformed({ reason, unparsed: true });
+      if (done) return done;
+      continue;
+    }
+    if (exchange.response.status !== 200) return finish("error", [], [], { status: exchange.response.status });
+    if (exchange.stopReason === "refusal") return finish("refusal", [], [], exchange.stopDetails ?? null);
+
     if (report) {
       const parsed = reporting.parse(report.input);
       if (!parsed.ok) {
@@ -202,12 +211,15 @@ export async function callTool(
   return result;
 }
 
+// Why a response was malformed; `unparsed` means the endpoint could not read it at all.
+interface Correction {
+  errors?: string[];
+  reason?: string;
+  unparsed?: boolean;
+}
+
 // The retry message: every tool call gets a result, then the reason and the ask.
-function correction(
-  toolUses: ContentBlock[],
-  detail: { errors?: string[]; reason?: string },
-  reportTool: string,
-): ContentBlock[] {
+function correction(toolUses: ContentBlock[], detail: Correction, reportTool: string): ContentBlock[] {
   const why = detail.errors ? `invalid fields: ${detail.errors.join(", ")}` : (detail.reason ?? "malformed");
   const results: ContentBlock[] = toolUses.flatMap((u) =>
     u.type === "tool_use"
@@ -221,6 +233,9 @@ function correction(
         ]
       : [],
   );
-  const ask = `Your last response was malformed (${why}). Call ${reportTool} exactly once with valid input; an empty list is allowed.`;
+  // An unreadable response may have been a tool call mid-exploration, so the model is not pushed to report.
+  const ask = detail.unparsed
+    ? `Your last response could not be read (${why}). Send it again with well-formed tool calls.`
+    : `Your last response was malformed (${why}). Call ${reportTool} exactly once with valid input; an empty list is allowed.`;
   return [...results, { type: "text", text: ask }];
 }

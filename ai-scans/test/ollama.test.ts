@@ -4,6 +4,7 @@ import { test } from "node:test";
 import type { OllamaEndpointConfig } from "../src/config.ts";
 import { unattendedDriver } from "../src/drivers/unattended.ts";
 import { ollamaEndpoint } from "../src/endpoints/ollama.ts";
+import { replayScan } from "../src/replay.ts";
 import { runScan } from "../src/scan.ts";
 import { LOGIN_TS, makeArchive, readRecord, refutingVerifier, smokeConfig, tempDir, validFinding } from "./helpers.ts";
 
@@ -231,4 +232,67 @@ test("a served context smaller than configured is recorded, so the scan record s
   });
   const exchange = readRecord(result.recordDir).events.find((e) => e.type === "model.exchange")!;
   assert.deepEqual(exchange.data.served, { contextLength: 4096, matchesConfigured: false });
+});
+
+// What Ollama answers when it cannot parse the tool call Qwen emitted.
+const PARSE_ERROR = {
+  status: 500,
+  body: {
+    error: { message: "XML syntax error on line 3: unexpected EOF", type: "api_error", param: null, code: null },
+  },
+};
+
+const reportNothing = {
+  message: { content: "", tool_calls: [call("c9", "report_findings", { findings: [], observations: [] })] },
+  finish_reason: "tool_calls",
+};
+
+async function scanWith(chat: Reply[], limits = { maxToolTurnsPerProbe: 10, toolResultMaxBytes: 65536 }) {
+  const ollama = fakeOllama(chat);
+  const endpoint = await ollamaEndpoint(OLLAMA, { fetch: ollama.fetch });
+  const result = await runScan({
+    verifier: refutingVerifier,
+    configuration: { ...qwenConfig(), limits },
+    archive: makeArchive({ "routes/login.ts": LOGIN_TS }),
+    endpoint,
+    driver: unattendedDriver(),
+    recordsDir: tempDir(),
+  });
+  return { result, ollama, record: readRecord(result.recordDir) };
+}
+
+test("an Ollama tool call parse error is retried once, even on the probe's last turn", async () => {
+  const { result, record } = await scanWith([PARSE_ERROR, reportNothing], {
+    maxToolTurnsPerProbe: 1,
+    toolResultMaxBytes: 65536,
+  });
+  assert.equal(result.probes[0].outcome, "no-findings");
+  const retry = record.events.find((e) => e.type === "probe.retry")!;
+  assert.match(retry.data.detail.reason, /could not parse the model's tool call: XML syntax error/);
+  const finished = record.events.find((e) => e.type === "probe.finished")!;
+  assert.equal(finished.data.malformedAttempts.length, 1);
+});
+
+test("a second Ollama tool call parse error makes the probe malformed, and the record replays", async () => {
+  const { result, ollama } = await scanWith([PARSE_ERROR, PARSE_ERROR]);
+  assert.equal(result.probes[0].outcome, "malformed");
+  // The retry asks for the response again rather than for the report.
+  const chats = ollama.calls.filter((c) => c.url.endsWith("/v1/chat/completions"));
+  assert.equal(chats.length, 2);
+  const ask = chats[1].body.messages.at(-1);
+  assert.equal(ask.role, "user");
+  assert.match(ask.content, /could not be read .*XML syntax error.*Send it again/);
+
+  const replay = await replayScan({ recordDir: result.recordDir, recordsDir: tempDir() });
+  assert.deepEqual(replay.probes, result.probes);
+});
+
+test("other Ollama server errors stay errors and are not retried", async () => {
+  const crashed = {
+    status: 500,
+    body: { error: { message: "model runner has unexpectedly stopped", type: "api_error" } },
+  };
+  const { result, record } = await scanWith([crashed, reportNothing]);
+  assert.equal(result.probes[0].outcome, "error");
+  assert.equal(record.events.filter((e) => e.type === "probe.retry").length, 0);
 });

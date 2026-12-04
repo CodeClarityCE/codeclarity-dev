@@ -111,12 +111,18 @@ export async function ollamaEndpoint(
       const choice = msg.choices?.[0] ?? {};
       const content = parseMessage(choice.message ?? {}, () => `call_${++callCounter}`);
       const hasToolCalls = content.some((b) => b.type === "tool_use");
+      const unparsed = toolCallParseError(status, responseBody);
       return {
         request: recorded,
         response: { status, headers: responseHeaders, body: responseBody },
         responseId: msg.id ?? null,
         servingModel: msg.model ?? null,
-        stopReason: status === 200 ? normaliseStop(choice.finish_reason, hasToolCalls) : "error",
+        stopReason: unparsed
+          ? "malformed"
+          : status === 200
+            ? normaliseStop(choice.finish_reason, hasToolCalls)
+            : "error",
+        ...(unparsed ? { stopDetails: { reason: `Ollama could not parse the model's tool call: ${unparsed}` } } : {}),
         content,
         usage: {
           inputTokens: msg.usage?.prompt_tokens ?? 0,
@@ -242,6 +248,16 @@ function parseMessage(message: Record<string, any>, nextId: () => string): Conte
     blocks.push({ type: "tool_use", id: call.id || nextId(), name: call.function?.name ?? "", input });
   }
   return blocks;
+}
+
+// Ollama answers HTTP 500 with its parser's message when it cannot read the tool call the model wrote.
+const TOOL_CALL_PARSE_ERROR = /^(XML syntax error on line \d+: |error parsing tool call)/;
+
+function toolCallParseError(status: number, body: unknown): string | null {
+  if (status !== 500 || !body || typeof body !== "object") return null;
+  const error = (body as { error?: unknown }).error;
+  const message = typeof error === "string" ? error : (error as { message?: unknown } | undefined)?.message;
+  return typeof message === "string" && TOOL_CALL_PARSE_ERROR.test(message) ? message : null;
 }
 
 function normaliseStop(reason: string | undefined, hasToolCalls: boolean): string | null {
