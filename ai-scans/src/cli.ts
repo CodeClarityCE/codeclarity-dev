@@ -13,6 +13,7 @@ import { terminalDriver } from "./drivers/terminal.ts";
 import { unattendedDriver } from "./drivers/unattended.ts";
 import type { ModelEndpoint } from "./endpoint.ts";
 import { lineage } from "./lineage.ts";
+import { probeMemory, readCandidates } from "./memorisation.ts";
 import { PROVIDERS } from "./providers.ts";
 import { readScanRecord } from "./record.ts";
 import { replayScan } from "./replay.ts";
@@ -31,6 +32,7 @@ const USAGE = `usage:
   node src/cli.ts lineage --record <scan record dir> --finding <id>
   node src/cli.ts slices --record <scan record dir>
   node src/cli.ts score --labels <labels.json> --adjudication <adjudication.json> --record <dir> [--record <dir> ...] [--json]
+  node src/cli.ts probe-memory --config <file.json> --candidates <file.txt> [--records-dir <dir>]
   node src/cli.ts fetch-archive --repo <owner/name> --commit <sha> [--out <dir>]
   node src/cli.ts create-model --config <ollama-config.json>
   node src/cli.ts setup-tools
@@ -40,7 +42,30 @@ else ~/.cache/ai-scans/tools (scan does the same before it starts).
 Scan records go to --records-dir, else $AI_SCANS_RECORDS_DIR, else ~/ai-scans-records.
 The Anthropic endpoint reads its key from ANTHROPIC_API_KEY.
 A companion-mode configuration asks you at each checkpoint in this terminal; --author names you on guidance.
-An Ollama scan needs the custom model tag from create-model, which sets the context size.`;
+An Ollama scan needs the custom model tag from create-model, which sets the context size.
+probe-memory asks the configured model, without tools, what it knows of the project's vulnerabilities
+(one candidate per line); its record goes where scan records go. It flags, it never filters.`;
+
+// Records what the model remembers of the project, for the labels' memorisation entry.
+async function probeMemoryCommand(args: string[]): Promise<void> {
+  const { values } = parseArgs({
+    args,
+    options: { config: { type: "string" }, candidates: { type: "string" }, "records-dir": { type: "string" } },
+  });
+  if (!values.config || !values.candidates) throw new UsageError("probe-memory needs --config and --candidates");
+  const configuration = loadConfiguration(values.config);
+  const result = await probeMemory({
+    configuration,
+    candidates: readCandidates(values.candidates),
+    endpoint: await endpointFor(configuration.endpoint),
+    recordsDir: values["records-dir"] ?? defaultRecordsDir(),
+  });
+  const out = [
+    `memorisation record: ${result.recordDir}`,
+    ...result.answers.map((a) => `${a.candidate ?? "(open question)"}: ${a.text}`),
+  ];
+  process.stdout.write(out.map(oneLine).join("\n") + "\n");
+}
 
 async function scan(args: string[]): Promise<void> {
   const { values } = parseArgs({
@@ -209,6 +234,7 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
   lineage: showLineage,
   slices: showSlices,
   score: scoreCommand,
+  "probe-memory": probeMemoryCommand,
   "fetch-archive": fetchArchive,
   "create-model": createModel,
   "setup-tools": setupTools,

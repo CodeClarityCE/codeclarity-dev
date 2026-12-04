@@ -107,6 +107,16 @@ A probe starts only if the reserve still fits under the run cap and under the ho
 
 Prompt caching uses `endpoint.cacheTtl` (`1h`) on the stable prefix (tools, then system prompt); cache reads and writes are recorded per exchange. Effort is `endpoint.effort` (`high`, or `medium`).
 
+## Memorisation probe
+
+```sh
+node src/cli.ts probe-memory --config configs/<model's scan configuration>.json --candidates <sealed>/candidates.txt [--records-dir <dir>]
+```
+
+Asks the configured model, with no tools and no code, what it knows of the target project's vulnerabilities: one open question, then each candidate (a vulnerability description or advisory id, one per line; blank lines and `#` lines are skipped) in a fresh conversation so one candidate never hints at another. The prompt is `prompts/memorisation.md`, pinned by sha256 in the header. It writes a hash-chained record (`ai-scan-memorisation/1`, mode `memorisation`) where scan records go, outside any repository; its exchanges count toward the hosted total, and it refuses to start when its reserve could pass that cap.
+
+Whoever seals the labels reads the answers and writes the `memorisation` entry for that model: `probeRecord` is the record folder (absolute, or relative to the labels file), `knew` the labels the answers showed it knew. `score` checks that record's hash chain and that it is the same model's, reports a missing one, and refuses a broken or foreign one. **The probe never filters**: a label the model knew still counts as found, flagged possibly remembered, and no candidate, finding or slice is dropped because of it.
+
 ## Scoring
 
 ```sh

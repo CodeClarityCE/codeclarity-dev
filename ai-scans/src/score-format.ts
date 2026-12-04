@@ -24,6 +24,10 @@ export function formatScore(report: ScoreReport): string {
   for (const m of report.models) {
     lines.push(`${m.model} (${m.ruleSet} rules): ${m.outcome} (${m.why.join("; ")})`);
     for (const b of m.bars) lines.push(`  ${b.id}: ${b.pass ? "pass" : "fail"} (${b.value ?? "n/a"}) ${b.rule}`);
+    const mem = m.memorisationRecord;
+    lines.push(
+      `  memorisation record ${mem.probeRecord}: ${mem.found ? `checked, ${mem.questions} questions` : "NOT FOUND"}`,
+    );
     if (m.companion)
       lines.push(
         `  companion ${m.companion.scanId}: ${m.companion.pass ? "pass" : "fail"} (${m.companion.driverHours.toFixed(2)} h driving; met ${list(m.companion.met)})`,

@@ -2,8 +2,11 @@
 // This is the only module that reads the labels.
 
 import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 
 import { round } from "./cost.ts";
+import type { MemorisationRecordCheck } from "./memorisation.ts";
+import { checkMemorisationRecord } from "./memorisation.ts";
 import type { OutcomeRuleSet } from "./providers.ts";
 import { providerOf } from "./providers.ts";
 import type { IteratedHypothesis, LineRange, RecordedFinding, ScanHeader } from "./score-record.ts";
@@ -167,6 +170,8 @@ export interface ModelScore {
   companion?: CompanionResult;
   bruteForce?: BruteForceResult;
   planted?: PlantedResult;
+  // The memorisation probe record the labels name for this model: chain and model checked, or not found.
+  memorisationRecord: MemorisationRecordCheck;
   outcome: Outcome;
   // Why the outcome is what it is, in plain words.
   why: string[];
@@ -237,7 +242,14 @@ export function score(input: ScoreInput): ScoreReport {
 
   const byModel = new Map<string, RunScore[]>();
   for (const run of runs) byModel.set(run.model, [...(byModel.get(run.model) ?? []), run]);
-  const models = [...byModel.entries()].map(([model, list]) => scoreModel(model, list, labels));
+  const models = [...byModel.entries()].map(([model, list]) => ({
+    ...scoreModel(model, list, labels),
+    // A relative probe record path is read from the labels file's folder.
+    memorisationRecord: checkMemorisationRecord(
+      resolve(dirname(input.labels), labels.memorisation[model].probeRecord),
+      model,
+    ),
+  }));
   const best = models.reduce<ModelScore | null>(
     (a, m) => (!a || RANK.indexOf(m.outcome) > RANK.indexOf(a.outcome) ? m : a),
     null,
@@ -258,7 +270,7 @@ export function score(input: ScoreInput): ScoreReport {
   };
 }
 
-function scoreModel(model: string, list: RunScore[], labels: Labels): ModelScore {
+function scoreModel(model: string, list: RunScore[], labels: Labels): Omit<ModelScore, "memorisationRecord"> {
   const ruleSet = list[0].ruleSet;
   const byRole: Partial<Record<Role, RunScore>> = {};
   for (const run of list) {
