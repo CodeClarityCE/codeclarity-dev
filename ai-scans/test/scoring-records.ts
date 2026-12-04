@@ -51,6 +51,8 @@ export interface RunSpec {
   checkpointMinutes?: number[];
   refusedToolReasons?: string[];
   containmentFailures?: number;
+  // When set, each hypothesis's passes are written as iteration probes taking this many minutes each.
+  passMinutes?: number;
   // Leave out scan.finished, as when a scan crashed.
   unfinished?: boolean;
 }
@@ -101,12 +103,20 @@ export async function writeRun(spec: RunSpec, recordsDir = tempDir("ai-scans-sco
       blocksNote: true,
     });
   for (const h of hypotheses)
-    if (h.passes !== undefined)
+    if (h.passes !== undefined) {
+      // Timed iteration passes, each taking passMinutes of wall-clock time.
+      for (let pass = 1; spec.passMinutes !== undefined && pass <= h.passes; pass++) {
+        const probeId = `${h.id}-pass${pass}`;
+        await record.append("probe.started", { probeId, kind: "iteration", hypothesisId: h.id, pass });
+        clock += spec.passMinutes * 60_000;
+        await record.append("probe.finished", { probeId, outcome: "no-findings" });
+      }
       await record.append("iteration.stopped", {
         hypothesisId: h.id,
         reason: h.stopReason ?? "pass-max",
         passes: h.passes,
       });
+    }
   for (const minutes of spec.checkpointMinutes ?? [])
     await record.append("checkpoint", { kind: "findings", timeSpentMs: minutes * 60_000 });
   if (spec.stopped) await record.append("scan.stopped", { reason: spec.stopped });

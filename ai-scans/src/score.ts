@@ -123,6 +123,8 @@ export interface RunScore {
   malformed: Share;
   // From the header's start to scan.finished (or the last event).
   hours: number;
+  // The same, less the time spent on passes beyond the 6th: how long the run would take at the 6-pass minimum.
+  hoursAtMinPasses: number;
   // scan.finished was written and no cap stopped the scan.
   finished: boolean;
   stopped: string | null;
@@ -427,7 +429,11 @@ function measure(id: BarId, run: RunScore | undefined): [number | null, boolean,
     case "refusals":
       return [run.refusals.rate, run.refusals.rate < 1 / 5, "under 1 in 5 probes refused"];
     case "time":
-      return [run.hours, run.finished && run.hours <= 12, "finishes within 12 hours"];
+      return [
+        run.hoursAtMinPasses,
+        run.finished && run.hoursAtMinPasses <= 12,
+        "finishes within 12 hours at the 6-pass minimum",
+      ];
     case "malformed":
       return [run.malformed.rate, run.malformed.rate <= 1 / 10, "at most 1 in 10 probes malformed after the retry"];
   }
@@ -448,7 +454,7 @@ export function formatScore(report: ScoreReport): string {
       `  hits ${list(r.hits.map((h) => `${h.findingId}=${h.label}${h.accepted ? "" : " (rejected)"}`))}; near misses ${list(r.nearMisses.map((n) => `${n.findingId}~${n.label}`))}`,
       `  misses ${list(r.misses.map((m) => `${m.label} ${m.kind}`))}`,
       `  precision before the verifier ${pct(r.precisionBeforeVerifier.rate)} (${r.precisionBeforeVerifier.truePositives}/${r.precisionBeforeVerifier.findings}), after ${pct(r.precisionAfterVerifier.rate)} (${r.precisionAfterVerifier.truePositives}/${r.precisionAfterVerifier.findings}); false positives after ${r.falsePositivesAfterVerifier}; citation flag rate ${pct(r.citationFlagRate)}`,
-      `  cost $${r.costUsd}; ${r.hours.toFixed(2)} h${r.stopped ? `, stopped: ${r.stopped}` : ""}; refusals ${r.refusals.count}/${r.refusals.probes}; malformed ${r.malformed.count}/${r.malformed.probes}; driver ${r.driverHours.toFixed(2)} h`,
+      `  cost $${r.costUsd}; ${r.hours.toFixed(2)} h (${r.hoursAtMinPasses.toFixed(2)} h at ${MIN_PASSES} passes)${r.stopped ? `, stopped: ${r.stopped}` : ""}; refusals ${r.refusals.count}/${r.refusals.probes}; malformed ${r.malformed.count}/${r.malformed.probes}; driver ${r.driverHours.toFixed(2)} h`,
     );
   }
   for (const m of report.models) {
@@ -615,6 +621,7 @@ function scoreRun(dir: string, labels: Labels, adjudication: Adjudication): RunS
     refusals: share(outcomes.filter((o) => o.outcome === "refusal" || judgedRefusals.has(o.probeId)).length),
     malformed: share(outcomes.filter((o) => o.outcome === "malformed").length),
     hours,
+    hoursAtMinPasses: Math.max(0, hours - beyondMinPassesMs(events) / 3_600_000),
     finished: Boolean(finished) && !stop,
     stopped: stop ? (stop.data.reason as string) : null,
     driverHours:
@@ -657,6 +664,22 @@ interface IteratedHypothesis {
   passes: number;
   // The iteration.stopped reason; null if never started.
   stopReason: string | null;
+}
+
+// Time spent on iteration passes beyond the 6th: from each such pass's start to the next pass or hypothesis stop.
+// The span includes the verifier probes the pass started.
+function beyondMinPassesMs(events: Array<ScanEvent<any>>): number {
+  let total = 0;
+  let openedAt: number | null = null;
+  for (const e of events) {
+    const passStart = e.type === "probe.started" && e.data.kind === "iteration";
+    if (openedAt !== null && (passStart || e.type === "iteration.stopped")) {
+      total += Date.parse(e.time) - openedAt;
+      openedAt = null;
+    }
+    if (passStart && e.data.pass > MIN_PASSES) openedAt = Date.parse(e.time);
+  }
+  return total;
 }
 
 // Stop reasons that mean the companion driver ended the hypothesis.

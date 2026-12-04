@@ -53,6 +53,37 @@ test("time (Qwen): a finished scan within 12 hours passes; longer, or cut short 
   assert.equal(await bar("time", { endpoint: QWEN, hours: 3, stopped: "wall-clock-cap" }), false);
 });
 
+test("time (Qwen) is measured at the 6-pass minimum: passes beyond the 6th do not count, and both are reported", async () => {
+  // Two hours outside iteration, then 10 one-hour passes on H1: 12 h actual, 8 h at 6 passes.
+  const ten = [{ id: "H1", sliceId: "S1", attackFocus: "injection", passes: 10 }];
+  const report = await scoreRuns([
+    { scanId: "qwen-long", endpoint: QWEN, hypotheses: ten, passMinutes: 60, hours: 14 },
+  ]);
+  const run = report.runs[0];
+  assert.equal(run.hours, 14);
+  assert.equal(run.hoursAtMinPasses, 10);
+  const time = report.models[0].bars.find((b) => b.id === "time")!;
+  assert.deepEqual([time.pass, time.value], [true, 10]);
+
+  // Over 12 hours even at 6 passes fails.
+  const slow = await scoreRuns([{ scanId: "qwen-slow", endpoint: QWEN, hypotheses: ten, passMinutes: 120, hours: 22 }]);
+  assert.equal(slow.runs[0].hoursAtMinPasses, 14);
+  assert.equal(slow.models[0].bars.find((b) => b.id === "time")!.pass, false);
+
+  // Cut by the wall clock before H1 reached 6 passes: still fails, however short.
+  const cut = await scoreRuns([
+    {
+      scanId: "qwen-cut",
+      endpoint: QWEN,
+      hypotheses: [{ ...ten[0], passes: 4, stopReason: "scan-stopped" }],
+      passMinutes: 60,
+      hours: 6,
+      stopped: "wall-clock-cap",
+    },
+  ]);
+  assert.equal(cut.models[0].bars.find((b) => b.id === "time")!.pass, false);
+});
+
 test("malformed (Qwen): 1 in 10 probes passes, 2 in 10 fail", async () => {
   const ten = (n: number) => Array.from({ length: 10 }, (_, i) => (i < n ? "malformed" : "findings"));
   assert.equal(await bar("malformed", { endpoint: QWEN, probes: ten(1) }), true);
