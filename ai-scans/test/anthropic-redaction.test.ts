@@ -163,3 +163,48 @@ test("auth headers from any endpoint are redacted in the scan record", async () 
   const exchange = record.events.find((e) => e.type === "model.exchange")!;
   assert.equal(exchange.data.request.headers.authorization, "[REDACTED]");
 });
+
+test("Anthropic requests carry the turns left, and the last offers only the report tool", async () => {
+  const message = (id: string, block: unknown) => ({
+    id,
+    type: "message",
+    role: "assistant",
+    model: "claude-opus-5-5",
+    stop_reason: "tool_use",
+    stop_details: null,
+    content: [block],
+    usage: { input_tokens: 10, output_tokens: 10, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
+  });
+  const responses = [
+    message("msg_01", { type: "tool_use", id: "toolu_01", name: "read_file", input: { path: "routes/login.ts" } }),
+    message("msg_02", {
+      type: "tool_use",
+      id: "toolu_02",
+      name: "report_findings",
+      input: { findings: [], observations: [] },
+    }),
+  ];
+  const config = smokeConfig({ limits: { maxToolTurnsPerProbe: 2, toolResultMaxBytes: 65536 } });
+  const sent: Sent[] = [];
+  const result = await runScan({
+    verifier: refutingVerifier,
+    configuration: config,
+    archive: makeArchive({ "routes/login.ts": LOGIN_TS }),
+    endpoint: anthropicEndpoint(config.endpoint as AnthropicEndpointConfig, {
+      apiKey: API_KEY,
+      fetch: fakeAnthropic(responses, sent),
+    }),
+    driver: unattendedDriver(),
+    recordsDir: tempDir(),
+  });
+  assert.equal(result.probes[0].outcome, "no-findings");
+  const [first, last] = sent.map((s) => JSON.parse(s.body));
+  assert.match(first.messages.at(-1).content.at(-1).text, /You have 2 tool turns left/);
+  const ask = last.messages.at(-1).content;
+  assert.equal(ask[0].type, "tool_result");
+  assert.match(ask.at(-1).text, /last turn.*call report_findings now/i);
+  assert.deepEqual(
+    last.tools.map((t: { name: string }) => t.name),
+    ["report_findings"],
+  );
+});

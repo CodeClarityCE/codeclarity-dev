@@ -76,9 +76,9 @@ test("paths outside the archive, and symlinks pointing outside it, are refused a
   assert.equal(calls[6].outcome, "ok");
 
   // The model saw each refusal as an error result, and nothing outside was ever read.
-  const results = endpoint.requests[1].messages.at(-1)!.content;
+  const results = endpoint.requests[1].messages.at(-1)!.content.filter((b) => b.type === "tool_result");
   assert.deepEqual(
-    results.map((b) => b.type === "tool_result" && b.isError),
+    results.map((b) => b.isError),
     [true, true, true, true, true, true, false],
   );
   assert.ok(!JSON.stringify(endpoint.requests).includes(SENTINEL));

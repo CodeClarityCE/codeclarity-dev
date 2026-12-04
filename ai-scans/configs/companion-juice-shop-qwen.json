@@ -54,6 +54,7 @@
   },
   "limits": {
     "maxToolTurnsPerProbe": 25,
+    "maxToolTurnsPerRecon": 35,
     "toolResultMaxBytes": 65536
   },
   "budget": {

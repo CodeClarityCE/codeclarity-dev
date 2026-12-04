@@ -296,3 +296,30 @@ test("other Ollama server errors stay errors and are not retried", async () => {
   assert.equal(result.probes[0].outcome, "error");
   assert.equal(record.events.filter((e) => e.type === "probe.retry").length, 0);
 });
+
+test("Ollama requests carry the turns left, the last offers only the report tool, and the record replays", async () => {
+  const readLogin = {
+    message: { content: "", tool_calls: [call("c1", "read_file", { path: "routes/login.ts" })] },
+    finish_reason: "tool_calls",
+  };
+  const { result, ollama } = await scanWith([readLogin, reportNothing], {
+    maxToolTurnsPerProbe: 2,
+    toolResultMaxBytes: 65536,
+  });
+  assert.equal(result.probes[0].outcome, "no-findings");
+  const chats = ollama.calls.filter((c) => c.url.endsWith("/v1/chat/completions"));
+  const first = chats[0].body.messages.at(-1);
+  assert.equal(first.role, "user");
+  assert.match(first.content, /You have 2 tool turns left/);
+  const last = chats[1].body.messages.at(-1);
+  assert.equal(last.role, "user");
+  assert.match(last.content, /last turn.*call report_findings now/i);
+  assert.equal(chats[1].body.messages.at(-2).role, "tool");
+  assert.deepEqual(
+    chats[1].body.tools.map((t: { function: { name: string } }) => t.function.name),
+    ["report_findings"],
+  );
+
+  const replay = await replayScan({ recordDir: result.recordDir, recordsDir: tempDir() });
+  assert.deepEqual(replay.probes, result.probes);
+});

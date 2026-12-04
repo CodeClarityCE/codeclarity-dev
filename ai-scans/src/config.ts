@@ -94,7 +94,8 @@ export interface ScanConfiguration {
   attackFocus?: string;
   recon: ReconConfig;
   iteration: IterationConfig;
-  limits: { maxToolTurnsPerProbe: number; toolResultMaxBytes: number };
+  // Recon reads more of the project than other probes, so it may have its own turn limit.
+  limits: { maxToolTurnsPerProbe: number; maxToolTurnsPerRecon?: number; toolResultMaxBytes: number };
   budget: BudgetConfig;
   priceTable: Record<string, Price>;
 }
@@ -123,6 +124,8 @@ export function validateConfiguration(c: ScanConfiguration): void {
   if (!c.attackFocusCatalog.includes("open")) fail("attackFocusCatalog needs the open focus");
   if (!c.priceTable?.[c.endpoint.model]) fail(`priceTable has no entry for ${c.endpoint.model}`);
   if (!(c.limits?.maxToolTurnsPerProbe > 0) || !(c.limits?.toolResultMaxBytes > 0)) fail("limits must be positive");
+  if (c.limits.maxToolTurnsPerRecon !== undefined && !(c.limits.maxToolTurnsPerRecon > 0))
+    fail("limits must be positive");
   const b = c.budget;
   if (!(b?.runCapUsd > 0) || !(b?.probeReserveUsd > 0) || !(b?.hostedTotalCapUsd > 0))
     fail("budget needs positive runCapUsd, probeReserveUsd and hostedTotalCapUsd");

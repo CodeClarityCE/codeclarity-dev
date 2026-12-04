@@ -88,7 +88,10 @@ export async function runProbe<T = unknown>(ctx: ScanContext, spec: ProbeSpec<T>
   };
 
   // The retry turn does not count toward the turn limit.
-  for (let turn = 1; turn <= ctx.config.limits.maxToolTurnsPerProbe + malformedAttempts.length; turn++) {
+  const { maxToolTurnsPerProbe, maxToolTurnsPerRecon } = ctx.config.limits;
+  const kindLimit = spec.kind === "recon" ? (maxToolTurnsPerRecon ?? maxToolTurnsPerProbe) : maxToolTurnsPerProbe;
+  const turnLimit = () => kindLimit + malformedAttempts.length;
+  for (let turn = 1; turn <= turnLimit(); turn++) {
     // Later calls carry a longer context, so the last call's cost is the least the next one may cost.
     if (turn > 1) {
       const stop = checkCaps(ctx, lastExchangeCost);
@@ -97,7 +100,11 @@ export async function runProbe<T = unknown>(ctx: ScanContext, spec: ProbeSpec<T>
         return finish("stopped", [], [], stop);
       }
     }
-    const request: ModelRequest = { system: ctx.templates.system.text, messages, tools };
+    // The model sees its remaining turns; on the last one it can only report.
+    const turnsLeft = turnLimit() - turn + 1;
+    messages.at(-1)!.content.push({ type: "text", text: budgetNote(turnsLeft, reportTool) });
+    const offered = turnsLeft === 1 ? [reporting.definition] : tools;
+    const request: ModelRequest = { system: ctx.templates.system.text, messages, tools: offered };
     // Hashed before sending, so replay can check it builds the same request.
     const requestSha256 = sha256(JSON.stringify(request));
     const exchange = await ctx.endpoint.send(request);
@@ -209,6 +216,13 @@ export async function callTool(
     await ctx.record.append("containment.failure", { ...ids, name, reason: result.reason, blocksNote: true });
   }
   return result;
+}
+
+// Told to the model at the end of each turn's request.
+function budgetNote(turnsLeft: number, reportTool: string): string {
+  if (turnsLeft === 1)
+    return `This is your last turn: only ${reportTool} is offered. Call ${reportTool} now with what you have found so far.`;
+  return `You have ${turnsLeft} tool turns left, counting this one. On the last one only ${reportTool} is offered.`;
 }
 
 // Why a response was malformed; `unparsed` means the endpoint could not read it at all.
