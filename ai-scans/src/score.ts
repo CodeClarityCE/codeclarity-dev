@@ -82,6 +82,8 @@ export interface RunScore {
   // The scan header's endpoint.model.
   model: string;
   ruleSet: OutcomeRuleSet;
+  // From the provider table: hosted runs cost money, local ones are measured in wall-clock time.
+  hosted: boolean;
   role: Role;
   // False when an iterated hypothesis got fewer than 6 passes: the run's numbers then do not count.
   valid: boolean;
@@ -184,9 +186,19 @@ const RANK: Outcome[] = ["undecided", "stop", "real-evaluation", "v1-preview"];
 export interface CompanionResult {
   scanId: string;
   driverHours: number;
-  // Which of the three ways steering helped: found-missed, halved-false-positives, same-hits-cheaper.
+  // Which of the three ways steering helped: found-missed, halved-false-positives, and
+  // same-hits-cheaper (hosted model) or same-hits-faster (local model).
   met: string[];
+  // The measure the same-hits test compared, with both runs' values; null without an unattended run.
+  sameHits: SameHitsComparison | null;
   pass: boolean;
+}
+
+export interface SameHitsComparison {
+  // Dollars for a hosted model; for a local one, wall-clock hours, which include the driver's checkpoint time.
+  measure: "cost-usd" | "wall-clock-hours";
+  companion: number;
+  unattended: number;
 }
 
 export interface BruteForceResult {
@@ -343,22 +355,27 @@ function outcomeOf(
 }
 
 // Within 2 hours of driver time, steering finds a missed known vulnerability, halves the false positives,
-// or reaches the same hits for less cost.
+// or reaches the same hits for less: less cost for a hosted model, less wall-clock time for a local one (#490).
 function companionOf(run: RunScore, unattended: RunScore | undefined): CompanionResult {
   const met: string[] = [];
+  let sameHits: SameHitsComparison | null = null;
   if (unattended) {
     if (run.found.some((l) => !unattended.found.includes(l))) met.push("found-missed");
     const before = unattended.falsePositivesAfterVerifier;
     if (before > 0 && run.falsePositivesAfterVerifier <= before / 2) met.push("halved-false-positives");
+    // Wall-clock hours already hold the driver's checkpoint time, so steering is never free.
+    sameHits = run.hosted
+      ? { measure: "cost-usd", companion: run.costUsd, unattended: unattended.costUsd }
+      : { measure: "wall-clock-hours", companion: run.hours, unattended: unattended.hours };
     if (
       unattended.found.length > 0 &&
       unattended.found.every((l) => run.found.includes(l)) &&
-      run.costUsd < unattended.costUsd
+      sameHits.companion < sameHits.unattended
     )
-      met.push("same-hits-cheaper");
+      met.push(run.hosted ? "same-hits-cheaper" : "same-hits-faster");
   }
   const pass = run.valid && run.driverHours <= 2 && met.length > 0;
-  return { scanId: run.scanId, driverHours: run.driverHours, met, pass };
+  return { scanId: run.scanId, driverHours: run.driverHours, met, sameHits, pass };
 }
 
 function bruteForceOf(run: RunScore, targeted: RunScore): BruteForceResult {
@@ -457,7 +474,7 @@ function scoreRun(dir: string, labels: Labels, adjudication: Adjudication): RunS
   const calls = adjudication.runs[scanId]?.findings ?? {};
 
   const model = header.endpoint?.model;
-  const { role, ruleSet } = classify(header, labels);
+  const { role, ruleSet, hosted } = classify(header, labels);
   const memorised = labels.memorisation[model];
   if (!memorised) throw new Error(`the labels hold no memorisation probe result for ${model}`);
   const knew = new Set(memorised.knew);
@@ -551,6 +568,7 @@ function scoreRun(dir: string, labels: Labels, adjudication: Adjudication): RunS
     recordDir: dir,
     model,
     ruleSet,
+    hosted,
     role,
     valid: underPassed.length === 0,
     underPassed,
@@ -585,12 +603,12 @@ function scoreRun(dir: string, labels: Labels, adjudication: Adjudication): RunS
 }
 
 // Which rule set and run the record is: the provider, the mode, and the planted copy's archive for planted runs.
-function classify(header: ScanHeader, labels: Labels): { role: Role; ruleSet: OutcomeRuleSet } {
+function classify(header: ScanHeader, labels: Labels): { role: Role; ruleSet: OutcomeRuleSet; hosted: boolean } {
   const name = `scan ${header.scanId}`;
   if (header.replayOf) throw new Error(`${name} is a replay; score the original scan record`);
   const provider = providerOf(header.endpoint?.provider);
   if (!provider) throw new Error(`${name} has an unknown endpoint provider ${header.endpoint?.provider}`);
-  const { ruleSet } = provider;
+  const { ruleSet, hosted } = provider;
   const sha = header.sourceState?.archiveSha256;
   const planted = labels.planted && sha === labels.planted.archiveSha256;
   if (!planted && sha !== labels.project.archiveSha256)
@@ -598,11 +616,11 @@ function classify(header: ScanHeader, labels: Labels): { role: Role; ruleSet: Ou
   const mode = header.mode;
   if (planted) {
     if (mode !== "unattended") throw new Error(`${name} is a ${mode} run of the planted copy; only unattended counts`);
-    return { role: "planted", ruleSet };
+    return { role: "planted", ruleSet, hosted };
   }
   if (mode === "companion" && !provider.scoresCompanion)
     throw new Error(`${name} is a companion run, which the ${ruleSet} rules do not score`);
-  if (mode === "unattended" || mode === "companion" || mode === "brute-force") return { role: mode, ruleSet };
+  if (mode === "unattended" || mode === "companion" || mode === "brute-force") return { role: mode, ruleSet, hosted };
   throw new Error(`${name} is a ${mode} run, which never counts toward the verdict`);
 }
 // The hypothesis's slice starts at the label's entry point, sink or source file, and its focus covers the label's.
