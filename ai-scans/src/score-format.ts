@@ -1,6 +1,6 @@
 // The score report as plain text, for the score command.
 
-import type { ScoreReport } from "./score.ts";
+import type { SameHitsComparison, ScoreReport } from "./score.ts";
 import { MIN_PASSES } from "./score-record.ts";
 
 // The report as plain text lines.
@@ -30,7 +30,7 @@ export function formatScore(report: ScoreReport): string {
     );
     if (m.companion)
       lines.push(
-        `  companion ${m.companion.scanId}: ${m.companion.pass ? "pass" : "fail"} (${m.companion.driverHours.toFixed(2)} h driving; met ${list(m.companion.met)})`,
+        `  companion ${m.companion.scanId}: ${m.companion.pass ? "pass" : "fail"} (${m.companion.driverHours.toFixed(2)} h driving; met ${list(m.companion.met)}${sameHits(m.companion.sameHits)})`,
       );
     if (m.bruteForce)
       lines.push(
@@ -51,3 +51,11 @@ export function formatScore(report: ScoreReport): string {
 }
 
 const list = (items: string[]) => (items.length ? items.join(", ") : "none");
+
+// The same-hits test's measure and both values, as "; same hits: ..." or nothing.
+function sameHits(c: SameHitsComparison | null): string {
+  if (!c) return "";
+  if (c.measure === "cost-usd")
+    return `; same hits: $${c.companion.toFixed(2)} cost against $${c.unattended.toFixed(2)} unattended`;
+  return `; same hits: ${c.companion.toFixed(2)} h wall clock against ${c.unattended.toFixed(2)} h unattended`;
+}

@@ -64,6 +64,33 @@ test("companion: the same hits for less cost passes; for the same cost it fails"
   assert.equal(same.companion?.pass, false);
 });
 
+test("companion, local model: the same hits in less wall-clock time passes, driver time included", async () => {
+  const qwenModel = async (specs: OutcomeRunSpec[]) =>
+    (await scoreRuns(specs)).models.find((m) => m.ruleSet === "qwen")!;
+  const faster = await qwenModel([qwen({ hours: 10 }), qwenCompanion({ found: undefined, hours: 9 })]);
+  assert.deepEqual(faster.companion?.met, ["same-hits-faster"]);
+  assert.deepEqual(faster.companion?.sameHits, { measure: "wall-clock-hours", companion: 9, unattended: 10 });
+  assert.equal(faster.companion?.pass, true);
+  // 10.5 h of wall clock with 1.25 h of driving: the driving is not taken off, so it is not faster.
+  const slower = await qwenModel([qwen({ hours: 10 }), qwenCompanion({ found: undefined, hours: 10.5 })]);
+  assert.equal(slower.companion?.driverHours, 1.25);
+  assert.deepEqual(slower.companion?.met, []);
+  assert.equal(slower.companion?.pass, false);
+  // Cost plays no part for a local model.
+  const free = await qwenModel([qwen({ costUsd: 20 }), qwenCompanion({ found: undefined, costUsd: 0, hours: 10 })]);
+  assert.deepEqual(free.companion?.met, []);
+  const report = await scoreRuns([qwen({ hours: 10 }), qwenCompanion({ found: undefined, hours: 9 })]);
+  assert.match(formatScore(report), /same hits: 9\.00 h wall clock against 10\.00 h unattended/);
+});
+
+test("companion, hosted model: the same-hits test compares dollars and the report says so", async () => {
+  const report = await scoreRuns([unattended({ costUsd: 20, hours: 2 }), companion({ costUsd: 15, hours: 3 })]);
+  const m = report.models.find((x) => x.ruleSet === "opus")!;
+  assert.deepEqual(m.companion?.met, ["same-hits-cheaper"]);
+  assert.deepEqual(m.companion?.sameHits, { measure: "cost-usd", companion: 15, unattended: 20 });
+  assert.match(formatScore(report), /same hits: \$15\.00 cost against \$20\.00 unattended/);
+});
+
 test("brute force: a known vulnerability targeting missed, for under twice the cost, says revisit targeting", async () => {
   const brute = (costUsd: number): OutcomeRunSpec => ({
     scanId: "opus-b",
