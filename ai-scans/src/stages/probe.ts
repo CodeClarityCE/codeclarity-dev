@@ -2,6 +2,7 @@
 
 import { createHash } from "node:crypto";
 
+import { checkCaps, stopScan } from "../budget.ts";
 import { addUsage, costOf } from "../cost.ts";
 import type { ContentBlock, Message, ModelRequest, Usage } from "../endpoint.ts";
 import { emptyUsage } from "../endpoint.ts";
@@ -11,7 +12,7 @@ import type { ScanContext } from "./context.ts";
 
 const sha256 = (text: string): string => createHash("sha256").update(text).digest("hex");
 
-export type ProbeOutcome = "findings" | "no-findings" | "malformed" | "refusal" | "error" | "turn-limit";
+export type ProbeOutcome = "findings" | "no-findings" | "malformed" | "refusal" | "error" | "turn-limit" | "stopped";
 
 export interface ProbeSpec {
   kind: string;
@@ -42,6 +43,7 @@ export async function runProbe(ctx: ScanContext, spec: ProbeSpec): Promise<Probe
   const messages: Message[] = [{ role: "user", content: [{ type: "text", text: prompt }] }];
   let usage = emptyUsage();
   let costUsd = 0;
+  let lastExchangeCost = 0;
 
   const finish = async (
     outcome: ProbeOutcome,
@@ -51,10 +53,19 @@ export async function runProbe(ctx: ScanContext, spec: ProbeSpec): Promise<Probe
   ) => {
     ctx.spend.probes += 1;
     await ctx.record.append("probe.finished", { probeId, outcome, findings, observations, usage, costUsd, detail });
+    ctx.progress();
     return { probeId, outcome, findings, observations, usage, costUsd };
   };
 
   for (let turn = 1; turn <= ctx.config.limits.maxToolTurnsPerProbe; turn++) {
+    // Later calls carry a longer context, so the last call's cost is the least the next one may cost.
+    if (turn > 1) {
+      const stop = checkCaps(ctx, lastExchangeCost);
+      if (stop) {
+        await stopScan(ctx, stop);
+        return finish("stopped", [], [], stop);
+      }
+    }
     const request: ModelRequest = { system: ctx.templates.system.text, messages, tools };
     // Hashed before sending, so replay can check it builds the same request.
     const requestSha256 = sha256(JSON.stringify(request));
@@ -64,6 +75,7 @@ export async function runProbe(ctx: ScanContext, spec: ProbeSpec): Promise<Probe
     costUsd += exchangeCost;
     ctx.spend.usage = addUsage(ctx.spend.usage, exchange.usage);
     ctx.spend.costUsd += exchangeCost;
+    lastExchangeCost = exchangeCost;
     await ctx.record.append("model.exchange", {
       probeId,
       turn,
@@ -80,6 +92,7 @@ export async function runProbe(ctx: ScanContext, spec: ProbeSpec): Promise<Probe
       latencyMs: exchange.latencyMs,
       costUsd: exchangeCost,
     });
+    ctx.progress();
 
     if (exchange.response.status !== 200) return finish("error", [], [], { status: exchange.response.status });
     if (exchange.stopReason === "refusal") return finish("refusal", [], [], exchange.stopDetails ?? null);

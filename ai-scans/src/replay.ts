@@ -33,6 +33,14 @@ export async function replayScan(input: ReplayInput): Promise<ScanResult> {
   const toolCalls = queue(events, "tool.call");
   const checkpoints = queue(events, "checkpoint");
 
+  // A recorded cap stop happens again after the same number of model calls; otherwise caps never stop a replay.
+  const stopEvent = events.find((e) => e.type === "scan.stopped");
+  const totalExchanges = exchanges.length;
+  const callsBeforeStop = stopEvent
+    ? events.filter((e) => e.type === "model.exchange" && e.seq < stopEvent.seq).length
+    : -1;
+  const decideCaps = () => (stopEvent && totalExchanges - exchanges.length === callsBeforeStop ? stopEvent.data : null);
+
   const result = await runScan({
     configuration: header.configuration as ScanConfiguration,
     source: replaySource(header.sourceState.archiveSha256, toolCalls),
@@ -42,6 +50,7 @@ export async function replayScan(input: ReplayInput): Promise<ScanResult> {
     promptsDir: input.promptsDir,
     harness: input.harness,
     replayOf: { scanId: header.scanId, recordDir: record.dir },
+    decideCaps,
   });
 
   for (const [name, left] of [
@@ -55,7 +64,11 @@ export async function replayScan(input: ReplayInput): Promise<ScanResult> {
       );
   }
   // Findings and probes go through JSON, as the recorded ones did.
-  const replayed = JSON.parse(JSON.stringify({ findings: result.findings, probes: result.probes }));
+  const replayed = JSON.parse(
+    JSON.stringify({ findings: result.findings, probes: result.probes, stopped: result.stopped }),
+  );
+  if (!isDeepStrictEqual(replayed.stopped, finished.data.stopped ?? null))
+    throw new ReplayMismatch(`replayed cap stop differs from event ${finished.seq} (scan.finished)`);
   if (!isDeepStrictEqual(replayed.findings, finished.data.findings))
     throw new ReplayMismatch(`replayed findings differ from event ${finished.seq} (scan.finished)`);
   if (!isDeepStrictEqual(replayed.probes, finished.data.probes))

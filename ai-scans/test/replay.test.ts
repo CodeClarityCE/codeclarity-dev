@@ -3,6 +3,7 @@ import { cpSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { earlierHostedSpend } from "../src/budget.ts";
 import type { CheckpointDriver } from "../src/driver.ts";
 import { scriptedDriver } from "../src/drivers/scripted.ts";
 import { unattendedDriver } from "../src/drivers/unattended.ts";
@@ -41,6 +42,54 @@ test("replay gives back the recorded checkpoint decisions, not its own", async (
   assert.equal(original.findings.length, 0);
   const replay = await replayScan({ recordDir: original.recordDir, recordsDir: tempDir() });
   assert.deepEqual(replay.findings, []);
+});
+
+test("replay reproduces a recorded cap stop inside a probe", async () => {
+  const endpoint = scriptedEndpoint({
+    replies: [
+      // $6: 1.5M input tokens at $4 per million; another call that size would pass the $10 cap.
+      {
+        content: [toolUse("read_file", { path: "routes/login.ts" })],
+        stopReason: "tool_use",
+        usage: { inputTokens: 1_500_000 },
+      },
+    ],
+  });
+  const original = await runScan({
+    configuration: smokeConfig({ budget: { runCapUsd: 10, probeReserveUsd: 2, hostedTotalCapUsd: 200 } }),
+    archive: makeArchive({ "routes/login.ts": LOGIN_TS }),
+    endpoint,
+    driver: unattendedDriver(),
+    recordsDir: tempDir(),
+  });
+  assert.equal(original.stopped?.reason, "run-cap");
+  const replay = await replayScan({ recordDir: original.recordDir, recordsDir: tempDir() });
+  assert.deepEqual(replay.probes, [{ probeId: "P1", outcome: "stopped" }]);
+  assert.equal(replay.stopped?.reason, "run-cap");
+});
+
+test("replay follows the record, not today's hosted total, and its own record adds no spend", async () => {
+  const recordsDir = tempDir();
+  // The original spends $4 of a $5 hosted total, so a fresh scan here would now stop.
+  const original = await runScan({
+    configuration: smokeConfig({ budget: { runCapUsd: 10, probeReserveUsd: 2, hostedTotalCapUsd: 5 } }),
+    archive: makeArchive({ "routes/login.ts": LOGIN_TS }),
+    endpoint: scriptedEndpoint({
+      replies: [
+        {
+          content: [toolUse("report_findings", { findings: [validFinding], observations: [] })],
+          stopReason: "tool_use",
+          usage: { inputTokens: 1_000_000 },
+        },
+      ],
+    }),
+    driver: unattendedDriver(),
+    recordsDir,
+  });
+  assert.equal(original.stopped, null);
+  const replay = await replayScan({ recordDir: original.recordDir, recordsDir });
+  assert.deepEqual(replay.findings, original.findings);
+  assert.equal(earlierHostedSpend(recordsDir), 4);
 });
 
 // Changes one character inside one event line, keeping the line valid JSON.

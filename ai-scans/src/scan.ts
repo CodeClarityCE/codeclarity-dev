@@ -3,6 +3,8 @@
 import { randomUUID } from "node:crypto";
 
 import { extractArchive } from "./archive.ts";
+import type { Stop } from "./budget.ts";
+import { earlierHostedSpend, isHosted, mayStartProbe } from "./budget.ts";
 import type { ScanConfiguration } from "./config.ts";
 import { freeze, validateConfiguration } from "./config.ts";
 import { round } from "./cost.ts";
@@ -14,7 +16,7 @@ import type { HarnessPin } from "./harness.ts";
 import { harnessPin } from "./harness.ts";
 import { DEFAULT_PROMPTS_DIR, loadTemplates, render } from "./prompts.ts";
 import { RECORD_FORMAT, ScanRecordWriter } from "./record.ts";
-import type { ScanContext, Spend } from "./stages/context.ts";
+import type { Progress, ScanContext, Spend } from "./stages/context.ts";
 import type { ProbeOutcome } from "./stages/probe.ts";
 import { runProbe } from "./stages/probe.ts";
 import type { Toolbox } from "./tools.ts";
@@ -33,7 +35,11 @@ export interface ScanInput {
   harness?: HarnessPin;
   // Set by replay: the scan record this scan replays.
   replayOf?: { scanId: string; recordDir: string };
+  // Set by replay: the recorded cap decisions.
+  decideCaps?: (reserveUsd: number) => Stop | null;
   now?: () => Date;
+  // Receives the running total of spend and probes during the scan.
+  onProgress?: (progress: Progress) => void;
 }
 
 // Where tools read the source state: an extracted archive, or a scan record on replay.
@@ -58,6 +64,8 @@ export interface ScanResult {
   findings: Finding[];
   probes: Array<{ probeId: string; outcome: ProbeOutcome }>;
   spend: Spend;
+  // Set when a cap stopped the scan early.
+  stopped: Stop | null;
 }
 
 export async function runScan(input: ScanInput): Promise<ScanResult> {
@@ -101,6 +109,7 @@ export async function runScan(input: ScanInput): Promise<ScanResult> {
       configuration: config,
     };
     const name = `${startedAt.toISOString().replace(/[:.]/g, "-")}-${config.mode}-${scanId.slice(0, 8)}`;
+    const earlierHostedUsd = earlierHostedSpend(input.recordsDir);
     const record = await ScanRecordWriter.create(input.recordsDir, name, header, input.endpoint.secrets, now);
 
     let probeCounter = 0;
@@ -112,18 +121,37 @@ export async function runScan(input: ScanInput): Promise<ScanResult> {
       toolbox: archive.toolbox(config.limits.toolResultMaxBytes),
       templates,
       spend: { usage: emptyUsage(), costUsd: 0, probes: 0 },
+      caps: {
+        startedAt,
+        hosted: isHosted(input.endpoint.settings.provider),
+        earlierHostedUsd,
+        stopped: null,
+        decide: input.decideCaps,
+      },
+      clock: now,
+      progress: () => {
+        const runSpendUsd = round(ctx.spend.costUsd);
+        input.onProgress?.({
+          runSpendUsd,
+          hostedSpendUsd: ctx.caps.hosted ? round(earlierHostedUsd + runSpendUsd) : 0,
+          probes: ctx.spend.probes,
+          elapsedMs: now().getTime() - startedAt.getTime(),
+        });
+      },
       nextProbeId: () => `P${++probeCounter}`,
     };
 
     await record.append("scan.started", { scanId, mode: config.mode });
     const { findings, probes } = await smoke(ctx);
     const spend = { ...ctx.spend, costUsd: round(ctx.spend.costUsd) };
+    const stopped = ctx.caps.stopped;
     await record.append("scan.finished", {
       findings,
       probes,
       totals: { ...spend.usage, costUsd: spend.costUsd, probes: spend.probes },
+      stopped,
     });
-    return { recordDir: record.dir, header, findings, probes, spend };
+    return { recordDir: record.dir, header, findings, probes, spend, stopped };
   } finally {
     await archive.cleanup();
   }
@@ -131,6 +159,7 @@ export async function runScan(input: ScanInput): Promise<ScanResult> {
 
 // Smoke mode: one slice, one attack focus, one pass, one probe.
 async function smoke(ctx: ScanContext) {
+  if (!(await mayStartProbe(ctx))) return { findings: [], probes: [] };
   const slice = ctx.config.slices[0];
   const focus = ctx.config.attackFocus!;
   const prompt = render(ctx.templates.probe, {

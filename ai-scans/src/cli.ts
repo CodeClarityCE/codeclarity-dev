@@ -49,12 +49,17 @@ async function scan(args: string[]): Promise<void> {
     endpoint,
     driver: unattendedDriver(),
     recordsDir,
+    onProgress: (p) =>
+      process.stderr.write(
+        `spend $${p.runSpendUsd.toFixed(4)} (hosted total $${p.hostedSpendUsd.toFixed(4)}), probes ${p.probes}, ${Math.round(p.elapsedMs / 1000)}s\n`,
+      ),
   });
   const out = [
     `scan record: ${result.recordDir}`,
     `probes: ${result.probes.map((p) => `${p.probeId} ${p.outcome}`).join(", ")}`,
     `tokens: in ${result.spend.usage.inputTokens}, out ${result.spend.usage.outputTokens}, cache read ${result.spend.usage.cacheReadTokens}, cache write ${result.spend.usage.cacheWriteTokens}`,
     `cost: $${result.spend.costUsd.toFixed(4)}`,
+    ...(result.stopped ? [`stopped early: ${result.stopped.reason}`] : []),
     `findings: ${result.findings.length}`,
     ...result.findings.map(findingLine),
   ];
