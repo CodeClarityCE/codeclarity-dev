@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 
 import { extractArchive } from "./archive.ts";
 import type { Stop } from "./budget.ts";
-import { earlierHostedSpend, isHosted, mayStartProbe } from "./budget.ts";
+import { earlierHostedSpend, isHosted } from "./budget.ts";
 import type { ScanConfiguration } from "./config.ts";
 import { freeze, validateConfiguration } from "./config.ts";
 import { round } from "./cost.ts";
@@ -14,11 +14,16 @@ import { emptyUsage } from "./endpoint.ts";
 import type { Finding, Observation } from "./findings.ts";
 import type { HarnessPin } from "./harness.ts";
 import { harnessPin } from "./harness.ts";
-import { DEFAULT_PROMPTS_DIR, loadTemplates, render } from "./prompts.ts";
+import { DEFAULT_PROMPTS_DIR, loadTemplates } from "./prompts.ts";
 import { RECORD_FORMAT, ScanRecordWriter } from "./record.ts";
 import type { Containment, Progress, ScanContext, Spend } from "./stages/context.ts";
 import type { ProbeOutcome } from "./stages/probe.ts";
-import { runProbe } from "./stages/probe.ts";
+import type { Hypothesis } from "./stages/iteration.ts";
+import { iterate, selectHypotheses } from "./stages/iteration.ts";
+import { recon } from "./stages/recon.ts";
+import { recordHypothesis, triage } from "./stages/triage.ts";
+import type { Verifier } from "./stages/verifier.ts";
+import { stubVerifier } from "./stages/verifier.ts";
 import type { SandboxedTools, ToolPins } from "./toolchain.ts";
 import { toolPins } from "./toolchain.ts";
 import type { Toolbox, ToolboxOptions } from "./tools.ts";
@@ -43,6 +48,8 @@ export interface ScanInput {
   replayOf?: { scanId: string; recordDir: string };
   // Set by replay: the recorded cap decisions.
   decideCaps?: (reserveUsd: number) => Stop | null;
+  // Judges each new finding during iteration; the stub accepts none until #483. Replay gives the recorded verdicts.
+  verifier?: Verifier;
   now?: () => Date;
   // Receives the running total of spend and probes during the scan.
   onProgress?: (progress: Progress) => void;
@@ -84,7 +91,7 @@ export async function runScan(input: ScanInput): Promise<ScanResult> {
   const now = input.now ?? (() => new Date());
   validateConfiguration(input.configuration);
   const config = freeze(input.configuration);
-  if (config.mode !== "smoke") throw new Error(`mode ${config.mode} is not built yet; only smoke runs`);
+  if (config.mode === "companion") throw new Error("companion mode is not built yet");
 
   const templates = loadTemplates(input.promptsDir ?? DEFAULT_PROMPTS_DIR, config.prompts);
   if (!input.source && !input.archive) throw new Error("runScan needs an archive or a source");
@@ -140,6 +147,9 @@ export async function runScan(input: ScanInput): Promise<ScanResult> {
         stopped: null,
         decide: input.decideCaps,
       },
+      verifier: input.verifier ?? stubVerifier(),
+      probes: [],
+      observations: [],
       clock: now,
       progress: () => {
         const runSpendUsd = round(ctx.spend.costUsd);
@@ -154,7 +164,8 @@ export async function runScan(input: ScanInput): Promise<ScanResult> {
     };
 
     await record.append("scan.started", { scanId, mode: config.mode });
-    const { findings, observations, probes } = await smoke(ctx);
+    const findings = await reviewFindings(ctx, await stages(ctx));
+    const { observations, probes } = ctx;
     const spend = { ...ctx.spend, costUsd: round(ctx.spend.costUsd) };
     const stopped = ctx.caps.stopped;
     await record.append("scan.finished", {
@@ -179,34 +190,38 @@ export async function runScan(input: ScanInput): Promise<ScanResult> {
   }
 }
 
-// Smoke mode: one slice, one attack focus, one pass, one probe.
-async function smoke(ctx: ScanContext) {
-  if (!(await mayStartProbe(ctx))) return { findings: [], observations: [], probes: [] };
-  const slice = ctx.config.slices[0];
-  const focus = ctx.config.attackFocus!;
-  const prompt = render(ctx.templates.probe, {
-    sliceId: slice.id,
-    sliceTitle: slice.title,
-    sliceDescription: slice.description ?? "",
-    entryPoints: slice.entryPoints.map((p) => `- ${p}`).join("\n"),
-    attackFocus: focus,
-    catalog: ctx.config.attackFocusCatalog.join(", "),
-  });
-  const result = await runProbe(ctx, {
-    kind: "smoke",
-    sliceId: slice.id,
-    attackFocus: focus,
-    startedBy: "scan",
-    guidance: [],
-    prompt,
-  });
-  const findings = await reviewFindings(ctx, result.findings);
-  return {
-    findings,
-    observations: result.observations,
-    probes: [{ probeId: result.probeId, outcome: result.outcome }],
-  };
+// Recon, then triage (or every focus in brute force, or the smoke configuration's one), then iteration.
+async function stages(ctx: ScanContext): Promise<Finding[]> {
+  const slices = await recon(ctx);
+  let hypotheses: Hypothesis[];
+  if (ctx.config.mode === "brute-force") {
+    hypotheses = [];
+    for (const slice of slices)
+      for (const focus of ctx.config.attackFocusCatalog)
+        hypotheses.push(given(`H${hypotheses.length + 1}`, slice.id, focus, "brute-force"));
+  } else if (ctx.config.attackFocus !== undefined) {
+    hypotheses = slices.map((s, i) => given(`H${i + 1}`, s.id, ctx.config.attackFocus!, "given"));
+  } else {
+    hypotheses = await triage(ctx, slices);
+  }
+  // Triage records its own hypotheses as they come.
+  if (hypotheses.some((h) => h.source !== "triage")) for (const h of hypotheses) await recordHypothesis(ctx, h);
+  return iterate(ctx, slices, await selectHypotheses(ctx, hypotheses));
 }
+
+const given = (id: string, sliceId: string, attackFocus: string, source: "brute-force" | "given"): Hypothesis => ({
+  id,
+  sliceId,
+  attackFocus,
+  reason:
+    source === "brute-force"
+      ? `brute force: audit this slice for ${attackFocus}`
+      : `the scan configuration names this slice and ${attackFocus}`,
+  likelihood: null,
+  source,
+  triageProbeId: null,
+  taint: [],
+});
 
 // The findings checkpoint: the driver may reject findings; the decision and its time are recorded.
 async function reviewFindings(ctx: ScanContext, findings: Finding[]): Promise<Finding[]> {

@@ -27,6 +27,7 @@ const USAGE = `usage:
   node src/cli.ts replay --record <scan record dir> [--records-dir <dir>]
   node src/cli.ts verify --record <scan record dir>
   node src/cli.ts lineage --record <scan record dir> --finding <id>
+  node src/cli.ts slices --record <scan record dir>
   node src/cli.ts fetch-archive --repo <owner/name> --commit <sha> [--out <dir>]
   node src/cli.ts create-model --config <ollama-config.json>
   node src/cli.ts setup-tools
@@ -99,6 +100,20 @@ async function showLineage(args: string[]): Promise<void> {
   process.stdout.write(out.map(oneLine).join("\n") + "\n");
 }
 
+// Prints the slices a scan kept as JSON, ready to be the `slices` of another scan configuration.
+async function showSlices(args: string[]): Promise<void> {
+  const { values } = parseArgs({ args, options: { record: { type: "string" } } });
+  if (!values.record) throw new UsageError("slices needs --record");
+  const { events } = readScanRecord(values.record);
+  const kept = events
+    .filter((e) => e.type === "recon.slice" && (e.data as { kept?: boolean }).kept)
+    .map((e) => {
+      const d = e.data as { sliceId: string; title: string; entryPoints: string[]; description: string };
+      return { id: d.sliceId, title: d.title, entryPoints: d.entryPoints, description: d.description };
+    });
+  process.stdout.write(`${JSON.stringify(kept, null, 2)}\n`);
+}
+
 async function endpointFor(config: EndpointConfig): Promise<ModelEndpoint> {
   if (config.provider === "ollama") return ollamaEndpoint(config);
   const apiKey = process.env.ANTHROPIC_API_KEY;
@@ -160,6 +175,7 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
   replay,
   verify,
   lineage: showLineage,
+  slices: showSlices,
   "fetch-archive": fetchArchive,
   "create-model": createModel,
   "setup-tools": setupTools,

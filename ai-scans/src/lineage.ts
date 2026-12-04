@@ -44,19 +44,31 @@ export function lineage(recordDir: string, findingId: string): LineageStep[] {
   // Hypotheses and recon slices are the earliest non-probe events naming them.
   const firstNaming = (key: string, id: string) =>
     events.find((e) => !e.type.startsWith("probe.") && (e.data?.[key] === id || e.data?.id === id));
+  // The probe that produced a hypothesis (triage) or a slice (recon), when one did.
+  const producedBy = (probeId: string | null | undefined, what: string) => {
+    if (!probeId) return;
+    const started = events.find((e) => e.type === "probe.started" && e.data?.probeId === probeId);
+    if (!started) throw new Error(`${what} names probe ${probeId}, which has no probe.started event`);
+    steps.push(step("probe", started, `${probeId} ${started.data.kind} probe`));
+  };
   if (spec.hypothesisId) {
     const h = firstNaming("hypothesisId", spec.hypothesisId);
     if (!h) throw new Error(`hypothesis ${spec.hypothesisId} has no event`);
-    steps.push(step("hypothesis", h, `${spec.hypothesisId}`));
+    const d = h.data;
+    const likelihood = d.likelihood === null || d.likelihood === undefined ? "" : `, likelihood ${d.likelihood}`;
+    steps.push(step("hypothesis", h, `${spec.hypothesisId} ${d.attackFocus ?? ""} (${d.source ?? "?"}${likelihood})`));
+    producedBy(d.probeId, `hypothesis ${spec.hypothesisId}`);
   }
   const sliceEvent = firstNaming("sliceId", spec.sliceId);
   const slice = header.configuration?.slices?.find((s: { id: string }) => s.id === spec.sliceId);
-  const sliceSummary = `${spec.sliceId}${slice ? ` ${slice.title}` : ""}`;
+  const title = sliceEvent?.data?.title ?? slice?.title;
+  const sliceSummary = `${spec.sliceId}${title ? ` ${title}` : ""}`;
   steps.push(
     sliceEvent
       ? step("slice", sliceEvent, sliceSummary)
       : { kind: "slice", seq: null, type: "scan.json configuration", summary: sliceSummary },
   );
+  producedBy(sliceEvent?.data?.probeId, `slice ${spec.sliceId}`);
 
   if (events[0] && steps.at(-1)!.seq !== 0)
     steps.push(step("scan", events[0], `scan ${header.scanId} (${header.mode})`));

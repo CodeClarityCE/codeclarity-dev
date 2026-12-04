@@ -21,7 +21,9 @@
   },
   "prompts": {
     "system": "system.md",
-    "probe": "probe.md"
+    "probe": "probe.md",
+    "recon": "recon.md",
+    "triage": "triage.md"
   },
   "attackFocusCatalog": [
     "injection",
@@ -32,15 +34,17 @@
     "unsafe-deserialization",
     "open"
   ],
-  "slices": [
-    {
-      "id": "S1",
-      "title": "User login",
-      "entryPoints": ["routes/login.ts", "server.ts"],
-      "description": "POST /rest/user/login: email and password from the request body, checked against the Users table."
-    }
-  ],
-  "attackFocus": "injection",
+  "slices": [],
+  "recon": {
+    "sliceCount": 1
+  },
+  "iteration": {
+    "likelihoodThreshold": 0,
+    "maxHypotheses": 1,
+    "passMin": 1,
+    "passMax": 1,
+    "stopAfterPassesWithNothingNew": 3
+  },
   "limits": {
     "maxToolTurnsPerProbe": 25,
     "toolResultMaxBytes": 65536

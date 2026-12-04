@@ -30,21 +30,23 @@ async function recordFakeScan() {
   });
 }
 
-test("lineage walks a finding back through its probe and slice to the first event", async () => {
+test("lineage walks a smoke finding back through its probe, hypothesis and given slice to the first event", async () => {
   const { recordDir } = await recordFakeScan();
   const steps = lineage(recordDir, "P1-F1");
   assert.deepEqual(
     steps.map((s) => [s.kind, s.seq]),
     [
-      ["finding", 5],
-      ["probe", 3],
-      ["probe", 1],
-      ["slice", null],
+      ["finding", 10],
+      ["probe", 6],
+      ["probe", 4],
+      ["hypothesis", 2],
+      ["slice", 1],
       ["scan", 0],
     ],
   );
   assert.match(steps[0].summary, /CWE-89/);
-  assert.match(steps[3].summary, /S1 Login route/);
+  assert.match(steps[3].summary, /H1 injection \(given\)/);
+  assert.match(steps[4].summary, /S1 Login route/);
 });
 
 test("lineage of an unknown finding fails", async () => {
@@ -70,5 +72,5 @@ test("the lineage and replay commands print the chain and the replayed findings"
 
   const verified = spawnSync(process.execPath, [CLI, "verify", "--record", recordDir], { encoding: "utf8" });
   assert.equal(verified.status, 0, verified.stderr);
-  assert.match(verified.stdout, /hash chain intact: scan\.json and 6 events/);
+  assert.match(verified.stdout, /hash chain intact: scan\.json and 11 events/);
 });

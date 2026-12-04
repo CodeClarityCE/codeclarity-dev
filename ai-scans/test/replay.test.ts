@@ -103,18 +103,18 @@ function tamper(recordDir: string, seq: number, from: string, to: string) {
 
 test("changing one byte of a middle event fails replay and names that event", async () => {
   const original = await recordFakeScan();
-  // Event 3 is the tool.call; its result holds the login code.
-  tamper(original.recordDir, 3, "FROM Users", "FROM Userz");
-  await assert.rejects(replayScan({ recordDir: original.recordDir, recordsDir: tempDir() }), /event 3 \(tool\.call\)/);
+  // Event 6 is the tool.call; its result holds the login code.
+  tamper(original.recordDir, 6, "FROM Users", "FROM Userz");
+  await assert.rejects(replayScan({ recordDir: original.recordDir, recordsDir: tempDir() }), /event 6 \(tool\.call\)/);
 });
 
 test("changing one byte of the last event fails replay and names that event", async () => {
   const original = await recordFakeScan();
   // The totals, which replay does not compare: only the chain can catch this.
-  tamper(original.recordDir, 7, '"inputTokens":0', '"inputTokens":1');
+  tamper(original.recordDir, 12, '"inputTokens":0', '"inputTokens":1');
   await assert.rejects(
     replayScan({ recordDir: original.recordDir, recordsDir: tempDir() }),
-    /event 7 \(scan\.finished\)/,
+    /event 12 \(scan\.finished\)/,
   );
 });
 
@@ -125,7 +125,7 @@ test("an edited prompt template changes the request, which fails replay", async 
   writeFileSync(join(prompts, "probe.md"), readFileSync(join(prompts, "probe.md"), "utf8") + "\nOne more line.\n");
   await assert.rejects(
     replayScan({ recordDir: original.recordDir, recordsDir: tempDir(), promptsDir: prompts }),
-    /request differs from the recorded one in event 2 \(model\.exchange, probe P1 turn 1\)/,
+    /request differs from the recorded one in event 5 \(model\.exchange, probe P1 turn 1\)/,
   );
 });
 

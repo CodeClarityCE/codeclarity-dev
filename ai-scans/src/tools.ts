@@ -8,6 +8,7 @@ import { posix, relative, resolve, sep } from "node:path";
 import type { ToolDefinition } from "./endpoint.ts";
 import type { SandboxResult, SandboxSpec } from "./sandbox.ts";
 import { runSandboxed } from "./sandbox.ts";
+import { cwesOf, taintRuleIds } from "./semgrep.ts";
 import type { SandboxedTools } from "./toolchain.ts";
 
 export type ToolOutcome =
@@ -73,7 +74,7 @@ interface SemgrepOutput {
     path: string;
     start: { line: number };
     end: { line: number };
-    extra?: { message?: string; severity?: string };
+    extra?: { message?: string; severity?: string; metadata?: unknown };
   }>;
   errors?: unknown[];
 }
@@ -184,6 +185,9 @@ export function createToolbox(root: string, maxBytes: number, options: ToolboxOp
       .join("\n");
   }
 
+  // Read from the pinned rule set on first use.
+  let taintRules: Set<string> | undefined;
+
   async function semgrepScanTool(input: Record<string, unknown>): Promise<string> {
     const real = await confine(input.path ?? ".");
     const sg = tools!.semgrep;
@@ -213,9 +217,15 @@ export function createToolbox(root: string, maxBytes: number, options: ToolboxOp
     } catch {
       throw new Refusal(`semgrep failed: ${(result.stderr || `exit ${result.status}`).trim().slice(-500)}`);
     }
+    taintRules ??= taintRuleIds(sg.rules.dir);
     const lines = (parsed.results ?? []).map((r) => {
       const message = (r.extra?.message ?? "").replace(/\s+/g, " ").trim();
-      return `${fromSandbox("semgrep", r.path)}:${r.start.line}-${r.end.line} ${r.check_id} (${r.extra?.severity ?? "?"}): ${message}`;
+      const tags = [
+        r.extra?.severity ?? "?",
+        ...(taintRules!.has(r.check_id) ? ["taint"] : []),
+        ...cwesOf(r.extra?.metadata),
+      ];
+      return `${fromSandbox("semgrep", r.path)}:${r.start.line}-${r.end.line} ${r.check_id} (${tags.join(", ")}): ${message}`;
     });
     const errors = parsed.errors?.length ?? 0;
     return [lines.length ? lines.join("\n") : "no results", ...(errors ? [`(${errors} semgrep errors)`] : [])].join(
@@ -269,7 +279,7 @@ export function createToolbox(root: string, maxBytes: number, options: ToolboxOp
             {
               name: "semgrep_scan",
               description:
-                "Run Semgrep with the harness's pinned rule set over a file or folder, relative to the project root. Prints path:startLine-endLine rule (severity): message for each result. Results are leads to check by reading the code, not findings.",
+                "Run Semgrep with the harness's pinned rule set over a file or folder, relative to the project root. Prints path:startLine-endLine rule (severity, then taint for a taint-mode rule, then any CWE ids): message for each result. Results are leads to check by reading the code, not findings.",
               inputSchema: {
                 type: "object",
                 properties: { path: { type: "string" } },

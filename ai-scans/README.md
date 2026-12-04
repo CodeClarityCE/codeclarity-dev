@@ -57,7 +57,17 @@ node src/cli.ts lineage --record <scan record folder> --finding P1-F1
 
 `replay` checks the hash chain, then runs the scan module again with a replay endpoint (model responses from the record), a replay toolbox (tool results from the record, so the archive is not needed) and a replay driver (the recorded checkpoint decisions). Prompts are rendered and every deterministic step runs again. It fails, naming the event, on a broken chain, a request whose sha256 differs from the recorded `requestSha256` (for example after a prompt template edit), a tool call or checkpoint that differs, records left unused, or findings or probes that differ from `scan.finished`. It writes its own scan record, whose header has `replayOf`. Caps do not read the clock or the records folder on replay: a recorded `scan.stopped` happens again after the same number of model calls, and replay records add nothing to the hosted total.
 
-`verify` checks the chain only. `lineage` prints a finding's chain: the event holding it, its probe, its hypothesis (when it has one), its slice (from a recon event, else the scan configuration), then the first event.
+`verify` checks the chain only. `lineage` prints a finding's chain: the event holding it, its probe, its hypothesis and the triage probe that proposed it, its slice and the recon probe that proposed it (a given slice has none), then the first event. Replay also gives back the recorded verifier verdicts.
+
+## Recon, triage and iteration
+
+A scan (unattended, brute force or smoke) runs three stages:
+
+- **Recon**: one probe proposes and ranks slices (`report_slices`); the top `recon.sliceCount` are kept. A non-empty `slices` list in the configuration skips recon and is kept whole; `restrictToSlices` then keeps only the ids it names (planted-injection runs). `node src/cli.ts slices --record <dir>` prints a record's kept slices as such a list, so a Qwen scan can start from Opus's. Every slice gets a `recon.slice` event, with `kept` and `why`.
+- **Triage**: before each slice's probe the harness runs `semgrep_scan` on its entry points (recorded as `tool.call` events with a null `probeId`, and parsed into a `triage.semgrep` event); the probe gets the results with the `open` attack focus and reports hypotheses (`report_hypotheses`: attack focus, reason, likelihood). Each becomes a `hypothesis` event naming its triage probe and slice.
+- **Iteration**: a hypothesis is strong if its likelihood is above `iteration.likelihoodThreshold`, or Semgrep has a taint-mode result on its slice whose CWE maps to its focus. The strongest `iteration.maxHypotheses` are iterated; every hypothesis gets an `iteration.decision` event saying whether and why. Each pass is a fresh probe told what earlier passes found. A hypothesis stops when the verifier accepts one of its findings, after `stopAfterPassesWithNothingNew` passes in a row add no finding in a new place (same file and focus within 10 lines is the same place), at `passMax`, or on a refusal; no rule but a refusal or a cap stops it before `passMin`. The stop is an `iteration.stopped` event. The verifier is a stub that accepts nothing (`verifier.verdict` events with `verifier: "stub"`) until #483 replaces it.
+
+Brute-force mode skips triage and iterates every attack focus on every slice, with no cap on hypotheses. Smoke mode is one slice, one focus, one pass: the shipped smoke configurations run recon with one slice kept, triage, and one pass on the strongest hypothesis (threshold 0); a smoke configuration with one given slice and an `attackFocus` skips recon and triage. A probe whose report holds only observations has the outcome `observations`; a refusal is `refusal`. Companion mode is not built yet.
 
 ## Budget and time caps
 
@@ -69,10 +79,11 @@ Prompt caching uses `endpoint.cacheTtl` (`1h`) on the stable prefix (tools, then
 
 ## Layout
 
-- `src/scan.ts`: the scan module. Scan configuration, source archive, model endpoint and checkpoint driver in; scan record out. Modes other than smoke are added by later tickets as stages behind this seam.
+- `src/scan.ts`: the scan module. Scan configuration, source archive, model endpoint and checkpoint driver in; scan record out. Stages sit behind this seam.
 - `src/endpoint.ts`, `src/endpoints/`: the model endpoint interface and its adapters (Anthropic over plain HTTP, scripted fake).
 - `src/driver.ts`, `src/drivers/`: the checkpoint driver interface and its adapters (unattended, scripted).
-- `src/stages/probe.ts`: one probe, a tool loop that ends with `report_findings`.
+- `src/stages/probe.ts`: one probe, a tool loop that ends with a report tool (`src/reports.ts`).
+- `src/stages/recon.ts`, `triage.ts`, `iteration.ts`, `verifier.ts`: the stages, and the verifier stub; `src/semgrep.ts` reads Semgrep results back (taint rules, CWE to attack focus).
 - `src/tools.ts`: `read_file`, `list_directory`, `search_code` and `semgrep_scan`, confined to the extracted archive (symlinks resolved).
 - `src/sandbox.ts`, `src/toolchain.ts`: the bubblewrap runner, and the pinned tool downloads.
 - `src/summary.ts`, `src/text.ts`: what the CLI prints, with model text made plain.

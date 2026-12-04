@@ -6,7 +6,10 @@ import type { CheckpointDriver } from "../driver.ts";
 import type { ModelEndpoint, Usage } from "../endpoint.ts";
 import type { PromptTemplate } from "../prompts.ts";
 import type { ScanRecordWriter } from "../record.ts";
+import type { Observation } from "../findings.ts";
 import type { Toolbox } from "../tools.ts";
+import type { ProbeOutcome } from "./probe.ts";
+import type { Verifier } from "./verifier.ts";
 
 export interface Spend {
   usage: Usage;
@@ -49,6 +52,10 @@ export interface ScanContext {
   spend: Spend;
   containment: Containment;
   caps: Caps;
+  verifier: Verifier;
+  // Every probe's outcome and every observation, in the order they happened.
+  probes: Array<{ probeId: string; outcome: ProbeOutcome }>;
+  observations: Observation[];
   clock(): Date;
   // Called after every model call and probe with the running total.
   progress(): void;

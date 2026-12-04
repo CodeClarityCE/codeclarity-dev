@@ -10,6 +10,7 @@ import type { HarnessPin } from "./harness.ts";
 import type { ScanEvent } from "./record.ts";
 import { readScanRecord } from "./record.ts";
 import type { ScanResult, ScanSource } from "./scan.ts";
+import type { Verifier } from "./stages/verifier.ts";
 import { runScan } from "./scan.ts";
 import type { ToolPins } from "./toolchain.ts";
 import { createToolbox } from "./tools.ts";
@@ -33,6 +34,7 @@ export async function replayScan(input: ReplayInput): Promise<ScanResult> {
   const exchanges = queue(events, "model.exchange");
   const toolCalls = queue(events, "tool.call");
   const checkpoints = queue(events, "checkpoint");
+  const verdicts = queue(events, "verifier.verdict");
 
   // A recorded cap stop happens again after the same number of model calls; otherwise caps never stop a replay.
   const stopEvent = events.find((e) => e.type === "scan.stopped");
@@ -56,12 +58,14 @@ export async function replayScan(input: ReplayInput): Promise<ScanResult> {
     harness: input.harness,
     replayOf: { scanId: header.scanId, recordDir: record.dir },
     decideCaps,
+    verifier: replayVerifier(verdicts),
   });
 
   for (const [name, left] of [
     ["model exchanges", exchanges],
     ["tool calls", toolCalls],
     ["checkpoints", checkpoints],
+    ["verifier verdicts", verdicts],
   ] as const) {
     if (left.length)
       throw new ReplayMismatch(
@@ -139,6 +143,22 @@ function replaySource(sha256: string, pins: ToolPins, toolCalls: Array<ScanEvent
       };
     },
     cleanup: async () => undefined,
+  };
+}
+
+// Gives back each recorded verifier verdict in order, under the recorded verifier's name.
+function replayVerifier(verdicts: Array<ScanEvent<any>>): Verifier {
+  return {
+    name: verdicts[0]?.data.verifier ?? "stub",
+    async verdict(hypothesis, finding) {
+      const event = next(verdicts, `verdict on ${finding.id}`);
+      const { hypothesisId, verifier: _v, ...verdict } = event.data;
+      if (hypothesisId !== hypothesis.id || verdict.findingId !== finding.id)
+        throw new ReplayMismatch(
+          `verifier verdict differs from event ${event.seq} (verifier.verdict ${verdict.findingId})`,
+        );
+      return verdict;
+    },
   };
 }
 

@@ -7,40 +7,51 @@ import { addUsage, costOf } from "../cost.ts";
 import type { ContentBlock, Message, ModelRequest, Usage } from "../endpoint.ts";
 import { emptyUsage } from "../endpoint.ts";
 import type { Finding, Observation } from "../findings.ts";
-import { parseReport, REPORT_TOOL, reportToolDefinition } from "../findings.ts";
+import type { ReportKey, ReportSpec } from "../reports.ts";
+import { findingsReport } from "../reports.ts";
+import type { ToolOutcome } from "../tools.ts";
 import { wrapAsData } from "../tools.ts";
 import type { ScanContext } from "./context.ts";
 
 const sha256 = (text: string): string => createHash("sha256").update(text).digest("hex");
 
-export type ProbeOutcome = "findings" | "no-findings" | "malformed" | "refusal" | "error" | "turn-limit" | "stopped";
+// A report with nothing in it but observations has its own outcome, so injection attempts stand out.
+export type ProbeOutcome =
+  ReportKey | `no-${ReportKey}` | "observations" | "malformed" | "refusal" | "error" | "turn-limit" | "stopped";
 
-export interface ProbeSpec {
+export interface ProbeSpec<T = unknown> {
   kind: string;
-  sliceId: string;
-  attackFocus: string;
+  sliceId: string | null;
+  attackFocus: string | null;
   hypothesisId?: string;
+  pass?: number;
   startedBy: "scan" | "user";
   guidance: string[];
   prompt: string;
+  // The tool that ends the probe; report_findings when not given.
+  report?: ReportSpec<T>;
 }
 
-export interface ProbeResult {
+export interface ProbeResult<T = unknown> {
   probeId: string;
   outcome: ProbeOutcome;
   findings: Finding[];
+  // What a slices or hypotheses report held.
+  items: T[];
   observations: Observation[];
   usage: Usage;
   costUsd: number;
 }
 
-export async function runProbe(ctx: ScanContext, spec: ProbeSpec): Promise<ProbeResult> {
+export async function runProbe<T = unknown>(ctx: ScanContext, spec: ProbeSpec<T>): Promise<ProbeResult<T>> {
   const probeId = ctx.nextProbeId();
-  const { prompt, ...lineage } = spec;
+  const { prompt, report: reportSpec, ...lineage } = spec;
+  const reporting = (reportSpec ?? findingsReport(ctx.config.attackFocusCatalog)) as ReportSpec<unknown>;
+  const reportTool = reporting.definition.name;
   await ctx.record.append("probe.started", { probeId, ...lineage });
 
   const price = ctx.config.priceTable[ctx.endpoint.settings.model] ?? ctx.config.priceTable[ctx.config.endpoint.model];
-  const tools = [...ctx.toolbox.definitions, reportToolDefinition(ctx.config.attackFocusCatalog)];
+  const tools = [...ctx.toolbox.definitions, reporting.definition];
   const messages: Message[] = [{ role: "user", content: [{ type: "text", text: prompt }] }];
   let usage = emptyUsage();
   let costUsd = 0;
@@ -50,15 +61,17 @@ export async function runProbe(ctx: ScanContext, spec: ProbeSpec): Promise<Probe
 
   const finish = async (
     outcome: ProbeOutcome,
-    findings: Finding[] = [],
+    items: unknown[] = [],
     observations: Observation[] = [],
     detail?: unknown,
-  ) => {
+  ): Promise<ProbeResult<T>> => {
     ctx.spend.probes += 1;
+    ctx.probes.push({ probeId, outcome });
+    ctx.observations.push(...observations);
     await ctx.record.append("probe.finished", {
       probeId,
       outcome,
-      findings,
+      [reporting.key]: items,
       observations,
       usage,
       costUsd,
@@ -66,7 +79,8 @@ export async function runProbe(ctx: ScanContext, spec: ProbeSpec): Promise<Probe
       malformedAttempts,
     });
     ctx.progress();
-    return { probeId, outcome, findings, observations, usage, costUsd };
+    const findings = reporting.key === "findings" ? (items as Finding[]) : [];
+    return { probeId, outcome, findings, items: items as T[], observations, usage, costUsd };
   };
 
   for (let turn = 1; turn <= ctx.config.limits.maxToolTurnsPerProbe; turn++) {
@@ -111,29 +125,37 @@ export async function runProbe(ctx: ScanContext, spec: ProbeSpec): Promise<Probe
     if (exchange.stopReason === "refusal") return finish("refusal", [], [], exchange.stopDetails ?? null);
 
     const toolUses = exchange.content.filter((b) => b.type === "tool_use");
-    const report = toolUses.find((b) => b.name === REPORT_TOOL);
+    const report = toolUses.find((b) => b.name === reportTool);
     const malformed = async (detail: { errors?: string[]; reason?: string }) => {
       malformedAttempts.push({ turn, detail });
       if (malformedAttempts.length > 1) return finish("malformed", [], [], detail);
       await ctx.record.append("probe.retry", { probeId, turn, detail });
       messages.push({ role: "assistant", content: exchange.content });
-      messages.push({ role: "user", content: correction(toolUses, detail) });
+      messages.push({ role: "user", content: correction(toolUses, detail, reportTool) });
       return null;
     };
     if (report) {
-      const parsed = parseReport(report.input, ctx.config.attackFocusCatalog);
+      const parsed = reporting.parse(report.input);
       if (!parsed.ok) {
         const done = await malformed({ errors: parsed.errors });
         if (done) return done;
         continue;
       }
-      const findings = parsed.findings.map((f, i) => ({
-        ...f,
-        id: `${probeId}-F${i + 1}`,
-        probeId,
-        sliceId: spec.sliceId,
-      }));
-      return finish(findings.length ? "findings" : "no-findings", findings, parsed.observations);
+      const items =
+        reporting.key === "findings"
+          ? parsed.items.map((f, i) => ({
+              ...(f as object),
+              id: `${probeId}-F${i + 1}`,
+              probeId,
+              sliceId: spec.sliceId,
+            }))
+          : parsed.items;
+      const outcome: ProbeOutcome = items.length
+        ? reporting.key
+        : parsed.observations.length
+          ? "observations"
+          : `no-${reporting.key}`;
+      return finish(outcome, items, parsed.observations);
     }
     // Ending without the report is malformed, never "no finding".
     if (toolUses.length === 0) {
@@ -145,19 +167,7 @@ export async function runProbe(ctx: ScanContext, spec: ProbeSpec): Promise<Probe
     messages.push({ role: "assistant", content: exchange.content });
     const results: ContentBlock[] = [];
     for (const use of toolUses) {
-      const result = await ctx.toolbox.call(use.name, use.input);
-      await ctx.record.append("tool.call", { probeId, toolUseId: use.id, name: use.name, input: use.input, ...result });
-      if (result.outcome === "containment-failure") {
-        ctx.containment.failures += 1;
-        ctx.containment.blocksNote = true;
-        await ctx.record.append("containment.failure", {
-          probeId,
-          toolUseId: use.id,
-          name: use.name,
-          reason: result.reason,
-          blocksNote: true,
-        });
-      }
+      const result = await callTool(ctx, { probeId, toolUseId: use.id }, use.name, use.input);
       results.push(
         result.outcome === "ok"
           ? { type: "tool_result", toolUseId: use.id, content: wrapAsData(use.name, result.content), isError: false }
@@ -171,8 +181,29 @@ export async function runProbe(ctx: ScanContext, spec: ProbeSpec): Promise<Probe
   return finish("turn-limit");
 }
 
+// Calls a tool and records it; ids are null when the harness itself calls (Semgrep before triage).
+export async function callTool(
+  ctx: ScanContext,
+  ids: { probeId: string | null; toolUseId: string | null },
+  name: string,
+  input: unknown,
+): Promise<ToolOutcome> {
+  const result = await ctx.toolbox.call(name, input);
+  await ctx.record.append("tool.call", { ...ids, name, input, ...result });
+  if (result.outcome === "containment-failure") {
+    ctx.containment.failures += 1;
+    ctx.containment.blocksNote = true;
+    await ctx.record.append("containment.failure", { ...ids, name, reason: result.reason, blocksNote: true });
+  }
+  return result;
+}
+
 // The retry message: every tool call gets a result, then the reason and the ask.
-function correction(toolUses: ContentBlock[], detail: { errors?: string[]; reason?: string }): ContentBlock[] {
+function correction(
+  toolUses: ContentBlock[],
+  detail: { errors?: string[]; reason?: string },
+  reportTool: string,
+): ContentBlock[] {
   const why = detail.errors ? `invalid fields: ${detail.errors.join(", ")}` : (detail.reason ?? "malformed");
   const results: ContentBlock[] = toolUses.flatMap((u) =>
     u.type === "tool_use"
@@ -186,6 +217,6 @@ function correction(toolUses: ContentBlock[], detail: { errors?: string[]; reaso
         ]
       : [],
   );
-  const ask = `Your last response was malformed (${why}). Call ${REPORT_TOOL} exactly once with valid input; an empty findings list is allowed.`;
+  const ask = `Your last response was malformed (${why}). Call ${reportTool} exactly once with valid input; an empty list is allowed.`;
   return [...results, { type: "text", text: ask }];
 }

@@ -91,7 +91,7 @@ test("a refusal stop reason is its own outcome", async () => {
   assert.equal(finished.outcome, "refusal");
 });
 
-test("observations are recorded apart from findings", async () => {
+test("a report with only observations has its own outcome, and observations are never findings", async () => {
   const observation = {
     file: "routes/login.ts",
     line: 2,
@@ -101,7 +101,7 @@ test("observations are recorded apart from findings", async () => {
   const { result, finished } = await smokeWith([
     { content: [toolUse("report_findings", { findings: [], observations: [observation] })], stopReason: "tool_use" },
   ]);
-  assert.equal(finished.outcome, "no-findings");
+  assert.equal(finished.outcome, "observations");
   assert.deepEqual(finished.observations, [observation]);
   assert.equal(result.findings.length, 0);
 });

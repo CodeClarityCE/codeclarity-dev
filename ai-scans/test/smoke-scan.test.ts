@@ -62,13 +62,19 @@ test("a smoke scan with the fake endpoint writes a scan record with every pin an
   }
 
   const types = record.events.map((e) => e.type);
+  // The smoke configuration names the slice and focus, so recon and triage are skipped.
   assert.deepEqual(types, [
     "scan.started",
+    "recon.slice",
+    "hypothesis",
+    "iteration.decision",
     "probe.started",
     "model.exchange",
     "tool.call",
     "model.exchange",
     "probe.finished",
+    "verifier.verdict",
+    "iteration.stopped",
     "checkpoint",
     "scan.finished",
   ]);

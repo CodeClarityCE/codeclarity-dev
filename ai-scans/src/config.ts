@@ -13,6 +13,23 @@ export interface Slice {
   description?: string;
 }
 
+export interface ReconConfig {
+  // How many of the ranked slices are kept (8 in the PoC).
+  sliceCount: number;
+}
+
+export interface IterationConfig {
+  // A hypothesis is strong when its likelihood is above this, or Semgrep has a taint finding for its slice and focus.
+  likelihoodThreshold: number;
+  // Most hypotheses iterated in one scan (10); brute-force mode ignores it.
+  maxHypotheses: number;
+  // No stop rule ends a hypothesis before passMin passes; passMax ends it.
+  passMin: number;
+  passMax: number;
+  // Stop after this many passes in a row add no new finding (3).
+  stopAfterPassesWithNothingNew: number;
+}
+
 export interface AnthropicEndpointConfig {
   provider: "anthropic";
   model: string;
@@ -66,10 +83,16 @@ export interface ScanConfiguration {
   };
   endpoint: EndpointConfig;
   // Template file names, relative to the prompts folder.
-  prompts: { system: string; probe: string };
+  prompts: { system: string; probe: string; recon: string; triage: string };
   attackFocusCatalog: string[];
+  // A given slice list skips recon (Qwen reuses Opus's); empty means recon proposes the slices.
   slices: Slice[];
+  // Only these slice ids are scanned (planted-injection runs); needs a given slice list.
+  restrictToSlices?: string[];
+  // Smoke only: probe the one given slice for this focus, skipping recon and triage.
   attackFocus?: string;
+  recon: ReconConfig;
+  iteration: IterationConfig;
   limits: { maxToolTurnsPerProbe: number; toolResultMaxBytes: number };
   budget: BudgetConfig;
   priceTable: Record<string, Price>;
@@ -94,18 +117,41 @@ export function validateConfiguration(c: ScanConfiguration): void {
       fail("ollama endpoint needs baseModel and contextLength");
     if (!Number.isInteger(c.endpoint.seed)) fail("ollama endpoint needs a fixed integer seed");
   }
-  if (!c.prompts?.system || !c.prompts?.probe) fail("prompts needs system and probe");
+  if (!c.prompts?.system || !c.prompts?.probe || !c.prompts?.recon || !c.prompts?.triage)
+    fail("prompts needs system, probe, recon and triage");
   if (!Array.isArray(c.attackFocusCatalog) || c.attackFocusCatalog.length === 0) fail("attackFocusCatalog is empty");
+  // Triage probes with the open focus.
+  if (!c.attackFocusCatalog.includes("open")) fail("attackFocusCatalog needs the open focus");
   if (!c.priceTable?.[c.endpoint.model]) fail(`priceTable has no entry for ${c.endpoint.model}`);
   if (!(c.limits?.maxToolTurnsPerProbe > 0) || !(c.limits?.toolResultMaxBytes > 0)) fail("limits must be positive");
   const b = c.budget;
   if (!(b?.runCapUsd > 0) || !(b?.probeReserveUsd > 0) || !(b?.hostedTotalCapUsd > 0))
     fail("budget needs positive runCapUsd, probeReserveUsd and hostedTotalCapUsd");
   if (b.wallClockHours !== undefined && !(b.wallClockHours > 0)) fail("budget.wallClockHours must be positive");
+  if (!Array.isArray(c.slices)) fail("slices must be a list (empty to run recon)");
+  const ids = new Set(c.slices.map((s) => s.id));
+  if (ids.size !== c.slices.length) fail("slice ids must be unique");
+  if (!(Number.isInteger(c.recon?.sliceCount) && c.recon.sliceCount > 0)) fail("recon.sliceCount must be positive");
+  const it = c.iteration;
+  if (!it || !(it.likelihoodThreshold >= 0 && it.likelihoodThreshold <= 1))
+    fail("iteration.likelihoodThreshold must be between 0 and 1");
+  for (const key of ["maxHypotheses", "passMin", "passMax", "stopAfterPassesWithNothingNew"] as const)
+    if (!(Number.isInteger(it[key]) && it[key] > 0)) fail(`iteration.${key} must be a positive integer`);
+  if (it.passMin > it.passMax) fail("iteration.passMin is above passMax");
+  if (c.restrictToSlices) {
+    if (c.slices.length === 0) fail("restrictToSlices needs a given slice list");
+    for (const id of c.restrictToSlices) if (!ids.has(id)) fail(`restrictToSlices names unknown slice ${id}`);
+  }
+  if (c.attackFocus !== undefined && c.mode !== "smoke") fail("attackFocus is for smoke mode only");
   if (c.mode === "smoke") {
-    if (c.slices?.length !== 1) fail("smoke mode takes exactly one slice");
-    if (!c.attackFocus || !c.attackFocusCatalog.includes(c.attackFocus))
-      fail("smoke mode needs an attackFocus from the catalog");
+    // One slice, one focus, one pass.
+    if (c.slices.length > 1) fail("smoke mode takes at most one slice");
+    if (c.slices.length === 0 && c.recon.sliceCount !== 1) fail("smoke mode keeps one recon slice");
+    if (it.maxHypotheses !== 1 || it.passMax !== 1) fail("smoke mode iterates one hypothesis for one pass");
+    if (c.attackFocus !== undefined) {
+      if (c.slices.length !== 1) fail("smoke mode with an attackFocus needs one given slice");
+      if (!c.attackFocusCatalog.includes(c.attackFocus)) fail("smoke attackFocus is not in the catalog");
+    }
   }
 }
 

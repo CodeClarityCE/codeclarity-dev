@@ -62,7 +62,7 @@ export function smokeConfig(overrides: Partial<ScanConfiguration> = {}): ScanCon
       cacheTtl: "1h",
       fallback: "off",
     },
-    prompts: { system: "system.md", probe: "probe.md" },
+    prompts: { system: "system.md", probe: "probe.md", recon: "recon.md", triage: "triage.md" },
     attackFocusCatalog: [
       "injection",
       "xss",
@@ -76,11 +76,39 @@ export function smokeConfig(overrides: Partial<ScanConfiguration> = {}): ScanCon
       { id: "S1", title: "Login route", entryPoints: ["routes/login.ts"], description: "POST /rest/user/login" },
     ],
     attackFocus: "injection",
+    recon: { sliceCount: 1 },
+    iteration: {
+      likelihoodThreshold: 0,
+      maxHypotheses: 1,
+      passMin: 1,
+      passMax: 1,
+      stopAfterPassesWithNothingNew: 3,
+    },
     limits: { maxToolTurnsPerProbe: 10, toolResultMaxBytes: 65536 },
     budget: { runCapUsd: 10, probeReserveUsd: 2, hostedTotalCapUsd: 200 },
     priceTable: {
       "claude-opus-5-5": { inputPerMTok: 4, outputPerMTok: 20, cacheReadPerMTok: 0.2, cacheWritePerMTok: 8 },
     },
+    ...overrides,
+  };
+}
+
+// An unattended scan that runs recon, triage and iteration with the PoC's values.
+export function unattendedConfig(overrides: Partial<ScanConfiguration> = {}): ScanConfiguration {
+  const { attackFocus: _focus, ...base } = smokeConfig();
+  return {
+    ...base,
+    mode: "unattended",
+    slices: [],
+    recon: { sliceCount: 8 },
+    iteration: {
+      likelihoodThreshold: 0.6,
+      maxHypotheses: 10,
+      passMin: 1,
+      passMax: 4,
+      stopAfterPassesWithNothingNew: 3,
+    },
+    budget: { runCapUsd: 100, probeReserveUsd: 1, hostedTotalCapUsd: 200 },
     ...overrides,
   };
 }
