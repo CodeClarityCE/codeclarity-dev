@@ -19,10 +19,12 @@ import { RECORD_FORMAT, ScanRecordWriter } from "./record.ts";
 import type { Containment, Progress, ScanContext, Spend } from "./stages/context.ts";
 import type { ProbeOutcome } from "./stages/probe.ts";
 import type { Hypothesis } from "./stages/iteration.ts";
+import type { TriageSteer } from "./stages/iteration.ts";
 import { iterate, selectHypotheses } from "./stages/iteration.ts";
 import { recon } from "./stages/recon.ts";
 import { recordHypothesis, triage } from "./stages/triage.ts";
 import { checkCitations } from "./stages/citations.ts";
+import { checkpoint, reconCheckpoint, triageCheckpoint } from "./stages/checkpoints.ts";
 import { merge } from "./stages/merge.ts";
 import type { Verifier } from "./stages/verifier.ts";
 import { modelVerifier, verify } from "./stages/verifier.ts";
@@ -88,13 +90,14 @@ export interface ScanResult {
   // Set when a cap stopped the scan early.
   stopped: Stop | null;
   containment: Containment;
+  // Time the driver spent at checkpoints (the companion time bar).
+  checkpointTimeMs: number;
 }
 
 export async function runScan(input: ScanInput): Promise<ScanResult> {
   const now = input.now ?? (() => new Date());
   validateConfiguration(input.configuration);
   const config = freeze(input.configuration);
-  if (config.mode === "companion") throw new Error("companion mode is not built yet");
 
   const templates = loadTemplates(input.promptsDir ?? DEFAULT_PROMPTS_DIR, config.prompts);
   if (!input.source && !input.archive) throw new Error("runScan needs an archive or a source");
@@ -136,6 +139,7 @@ export async function runScan(input: ScanInput): Promise<ScanResult> {
     const record = await ScanRecordWriter.create(input.recordsDir, name, header, input.endpoint.secrets, now);
 
     let probeCounter = 0;
+    let hypothesisCounter = 0;
     const ctx: ScanContext = {
       config,
       endpoint: input.endpoint,
@@ -156,6 +160,9 @@ export async function runScan(input: ScanInput): Promise<ScanResult> {
       verdicts: new Map(),
       probes: [],
       observations: [],
+      guidance: [],
+      checkpointTimeMs: 0,
+      sliceIds: new Set(),
       clock: now,
       progress: () => {
         const runSpendUsd = round(ctx.spend.costUsd);
@@ -167,6 +174,7 @@ export async function runScan(input: ScanInput): Promise<ScanResult> {
         });
       },
       nextProbeId: () => `P${++probeCounter}`,
+      nextHypothesisId: () => `H${++hypothesisCounter}`,
     };
 
     await record.append("scan.started", { scanId, mode: config.mode });
@@ -181,6 +189,7 @@ export async function runScan(input: ScanInput): Promise<ScanResult> {
       totals: { ...spend.usage, costUsd: spend.costUsd, probes: spend.probes },
       stopped,
       containment: ctx.containment,
+      checkpointTimeMs: ctx.checkpointTimeMs,
     });
     return {
       recordDir: record.dir,
@@ -191,6 +200,7 @@ export async function runScan(input: ScanInput): Promise<ScanResult> {
       spend,
       stopped,
       containment: ctx.containment,
+      checkpointTimeMs: ctx.checkpointTimeMs,
     };
   } finally {
     await archive.cleanup();
@@ -200,21 +210,25 @@ export async function runScan(input: ScanInput): Promise<ScanResult> {
 // Recon, then triage (or every focus in brute force, or the smoke configuration's one), iteration, merge,
 // the citation check and the verifier.
 async function stages(ctx: ScanContext): Promise<CheckedFinding[]> {
-  const slices = await recon(ctx);
+  const companion = ctx.config.mode === "companion";
+  let slices = await recon(ctx);
+  if (companion) slices = await reconCheckpoint(ctx, slices);
   let hypotheses: Hypothesis[];
   if (ctx.config.mode === "brute-force") {
     hypotheses = [];
     for (const slice of slices)
       for (const focus of ctx.config.attackFocusCatalog)
-        hypotheses.push(given(`H${hypotheses.length + 1}`, slice.id, focus, "brute-force"));
+        hypotheses.push(given(ctx.nextHypothesisId(), slice.id, focus, "brute-force"));
   } else if (ctx.config.attackFocus !== undefined) {
-    hypotheses = slices.map((s, i) => given(`H${i + 1}`, s.id, ctx.config.attackFocus!, "given"));
+    hypotheses = slices.map((s) => given(ctx.nextHypothesisId(), s.id, ctx.config.attackFocus!, "given"));
   } else {
     hypotheses = await triage(ctx, slices);
   }
   // Triage records its own hypotheses as they come.
   if (hypotheses.some((h) => h.source !== "triage")) for (const h of hypotheses) await recordHypothesis(ctx, h);
-  const { findings, hypothesisOf } = await iterate(ctx, slices, await selectHypotheses(ctx, hypotheses));
+  let steer: TriageSteer | undefined;
+  if (companion) ({ hypotheses, steer } = await triageCheckpoint(ctx, slices, hypotheses));
+  const { findings, hypothesisOf } = await iterate(ctx, slices, await selectHypotheses(ctx, hypotheses, steer));
   const checked: CheckedFinding[] = [];
   for (const f of await merge(ctx, findings)) {
     const citationFlags = await checkCitations(ctx, f);
@@ -245,16 +259,12 @@ const given = (id: string, sliceId: string, attackFocus: string, source: "brute-
   taint: [],
 });
 
-// The findings checkpoint: the driver may reject findings; the decision and its time are recorded.
+// The findings checkpoint: the driver may reject findings, which leave the list, or accept them.
 async function reviewFindings(ctx: ScanContext, findings: CheckedFinding[]): Promise<CheckedFinding[]> {
-  const started = Date.now();
-  const decision = await ctx.driver.checkpoint({ kind: "findings", findings });
-  await ctx.record.append("checkpoint", {
-    kind: "findings",
-    driver: ctx.driver.name,
-    decision,
-    timeSpentMs: Date.now() - started,
-  });
+  const decision = await checkpoint(ctx, { kind: "findings", findings });
   const rejected = new Set(decision.rejected);
-  return findings.filter((f) => !rejected.has(f.id));
+  const accepted = new Set(decision.accepted ?? []);
+  return findings
+    .filter((f) => !rejected.has(f.id))
+    .map((f) => (accepted.has(f.id) ? { ...f, review: "user-accepted" as const } : f));
 }

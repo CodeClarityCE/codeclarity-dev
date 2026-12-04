@@ -11,6 +11,7 @@ import type { ReportKey, ReportSpec } from "../reports.ts";
 import { findingsReport } from "../reports.ts";
 import type { ToolOutcome } from "../tools.ts";
 import { wrapAsData } from "../tools.ts";
+import { guidanceFor, guidanceSection } from "./checkpoints.ts";
 import type { ScanContext } from "./context.ts";
 
 const sha256 = (text: string): string => createHash("sha256").update(text).digest("hex");
@@ -28,7 +29,6 @@ export interface ProbeSpec<T = unknown> {
   // The finding a verifier probe judges.
   findingId?: string;
   startedBy: "scan" | "user";
-  guidance: string[];
   prompt: string;
   // The tool that ends the probe; report_findings when not given.
   report?: ReportSpec<T>;
@@ -50,11 +50,13 @@ export async function runProbe<T = unknown>(ctx: ScanContext, spec: ProbeSpec<T>
   const { prompt, report: reportSpec, ...lineage } = spec;
   const reporting = (reportSpec ?? findingsReport(ctx.config.attackFocusCatalog)) as ReportSpec<unknown>;
   const reportTool = reporting.definition.name;
-  await ctx.record.append("probe.started", { probeId, ...lineage });
+  // Guidance attached to the probe's slice, hypothesis or finding goes into its prompt; its ids are recorded.
+  const guidance = guidanceFor(ctx, spec);
+  await ctx.record.append("probe.started", { probeId, ...lineage, guidance: guidance.map((g) => g.id) });
 
   const price = ctx.config.priceTable[ctx.endpoint.settings.model] ?? ctx.config.priceTable[ctx.config.endpoint.model];
   const tools = [...ctx.toolbox.definitions, reporting.definition];
-  const messages: Message[] = [{ role: "user", content: [{ type: "text", text: prompt }] }];
+  const messages: Message[] = [{ role: "user", content: [{ type: "text", text: prompt + guidanceSection(guidance) }] }];
   let usage = emptyUsage();
   let costUsd = 0;
   let lastExchangeCost = 0;

@@ -30,6 +30,7 @@ export async function recon(ctx: ScanContext): Promise<Slice[]> {
             : "given by the scan configuration"
           : "not in the restricted slice list",
       });
+      ctx.sliceIds.add(slice.id);
       if (keep) kept.push(slice);
     }
     return kept;
@@ -41,7 +42,6 @@ export async function recon(ctx: ScanContext): Promise<Slice[]> {
     sliceId: null,
     attackFocus: null,
     startedBy: "scan",
-    guidance: [],
     prompt: render(ctx.templates.recon, {
       sliceCount: String(config.recon.sliceCount),
       catalog: config.attackFocusCatalog.join(", "),
@@ -73,6 +73,7 @@ export async function recon(ctx: ScanContext): Promise<Slice[]> {
         ? `ranked ${index + 1} of ${ranked.length}, in the top ${config.recon.sliceCount}`
         : `ranked ${index + 1} of ${ranked.length}, below the top ${config.recon.sliceCount}`,
     });
+    ctx.sliceIds.add(slice.id);
     if (keep) kept.push(slice);
   }
   return kept;

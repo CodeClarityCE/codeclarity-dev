@@ -43,7 +43,6 @@ export async function merge(ctx: ScanContext, findings: Finding[]): Promise<Merg
       sliceId: null,
       attackFocus: null,
       startedBy: "scan",
-      guidance: [],
       prompt: render(ctx.templates.merge, {
         findings: groups.map((g) => findingLine(g.kept)).join("\n"),
       }),

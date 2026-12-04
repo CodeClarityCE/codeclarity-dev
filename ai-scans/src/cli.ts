@@ -10,6 +10,7 @@ import { parseArgs } from "node:util";
 
 import type { EndpointConfig } from "./config.ts";
 import { loadConfiguration } from "./config.ts";
+import { terminalDriver } from "./drivers/terminal.ts";
 import { unattendedDriver } from "./drivers/unattended.ts";
 import type { ModelEndpoint } from "./endpoint.ts";
 import { anthropicEndpoint } from "./endpoints/anthropic.ts";
@@ -23,7 +24,7 @@ import { oneLine, plain } from "./text.ts";
 import { ensureTools } from "./toolchain.ts";
 
 const USAGE = `usage:
-  node src/cli.ts scan --config <file.json> --archive <source.tar.gz> [--records-dir <dir>]
+  node src/cli.ts scan --config <file.json> --archive <source.tar.gz> [--records-dir <dir>] [--author <name>]
   node src/cli.ts replay --record <scan record dir> [--records-dir <dir>]
   node src/cli.ts verify --record <scan record dir>
   node src/cli.ts lineage --record <scan record dir> --finding <id>
@@ -36,24 +37,40 @@ setup-tools installs the pinned ripgrep, Semgrep and Semgrep rules into $AI_SCAN
 else ~/.cache/ai-scans/tools (scan does the same before it starts).
 Scan records go to --records-dir, else $AI_SCANS_RECORDS_DIR, else ~/ai-scans-records.
 The Anthropic endpoint reads its key from ANTHROPIC_API_KEY.
+A companion-mode configuration asks you at each checkpoint in this terminal; --author names you on guidance.
 An Ollama scan needs the custom model tag from create-model, which sets the context size.`;
 
 async function scan(args: string[]): Promise<void> {
   const { values } = parseArgs({
     args,
-    options: { config: { type: "string" }, archive: { type: "string" }, "records-dir": { type: "string" } },
+    options: {
+      config: { type: "string" },
+      archive: { type: "string" },
+      "records-dir": { type: "string" },
+      author: { type: "string", default: "map owner" },
+    },
   });
   if (!values.config || !values.archive) throw new UsageError("scan needs --config and --archive");
   const configuration = loadConfiguration(values.config);
   const recordsDir = values["records-dir"] ?? defaultRecordsDir();
 
   const endpoint = await endpointFor(configuration.endpoint);
+  // Companion mode is steered from this terminal; every other mode runs unattended.
+  const terminal =
+    configuration.mode === "companion"
+      ? terminalDriver({
+          input: process.stdin,
+          output: process.stdout,
+          author: values.author!,
+          attackFocusCatalog: configuration.attackFocusCatalog,
+        })
+      : null;
 
   const result = await runScan({
     configuration,
     archive: values.archive,
     endpoint,
-    driver: unattendedDriver(),
+    driver: terminal ?? unattendedDriver(),
     recordsDir,
     tools: await ensureTools(),
     onProgress: (p) =>
@@ -61,6 +78,7 @@ async function scan(args: string[]): Promise<void> {
         `spend $${p.runSpendUsd.toFixed(4)} (hosted total $${p.hostedSpendUsd.toFixed(4)}), probes ${p.probes}, ${Math.round(p.elapsedMs / 1000)}s\n`,
       ),
   });
+  terminal?.close();
   // Model text can carry escape sequences from the scanned code; the summary prints it plain.
   process.stdout.write(formatScanSummary(result));
   if (result.probes.some((p) => p.outcome === "error")) {

@@ -1,11 +1,11 @@
-// Lineage: walks a finding back through its verdict, citation check, merges, probe, hypothesis and slice to the
-// first event of the scan record.
+// Lineage: walks a finding back through its verdict, citation check, merges, probe and the guidance it got,
+// hypothesis and slice to the first event of the scan record.
 
 import { readScanRecord } from "./record.ts";
 import type { ScanEvent } from "./record.ts";
 
 export interface LineageStep {
-  kind: "finding" | "verdict" | "citation" | "merge" | "probe" | "hypothesis" | "slice" | "scan";
+  kind: "finding" | "verdict" | "citation" | "merge" | "probe" | "guidance" | "hypothesis" | "slice" | "scan";
   // Event the step comes from; null when it comes from the scan configuration in scan.json.
   seq: number | null;
   type: string;
@@ -65,6 +65,13 @@ export function lineage(recordDir: string, findingId: string): LineageStep[] {
   steps.push(
     step("probe", probeStarted, `${spec.probeId} started by ${spec.startedBy}: ${spec.kind}, ${spec.attackFocus}`),
   );
+  // The guidance the probe received, from a companion checkpoint.
+  for (const id of spec.guidance ?? []) {
+    const g = events.find((e) => e.type === "guidance" && e.data?.guidanceId === id);
+    if (!g) throw new Error(`probe ${spec.probeId} names guidance ${id}, which has no event`);
+    const { target, author, text } = g.data;
+    steps.push(step("guidance", g, `${id} on ${target.kind} ${target.id} from ${author}: ${text}`));
+  }
 
   // Hypotheses and recon slices are the earliest non-probe events naming them.
   const firstNaming = (key: string, id: string) =>

@@ -25,6 +25,16 @@ test("the shipped Qwen smoke configuration matches the Opus one apart from the e
   assert.deepEqual({ ...qwen, endpoint: null }, { ...opus, endpoint: null });
 });
 
+test("the shipped companion configurations are valid and differ only in the endpoint", () => {
+  const configs = join(import.meta.dirname, "..", "configs");
+  const qwen = loadConfiguration(join(configs, "companion-juice-shop-qwen.json"));
+  const opus = loadConfiguration(join(configs, "companion-juice-shop-opus.json"));
+  assert.equal(opus.mode, "companion");
+  assert.equal(opus.endpoint.model, "claude-opus-5-5");
+  assert.equal(qwen.endpoint.provider, "ollama");
+  assert.deepEqual({ ...qwen, endpoint: null }, { ...opus, endpoint: null });
+});
+
 test("scan against Ollama fails before any probe when the host cannot be reached", () => {
   const dir = tempDir();
   const config = loadConfiguration(join(import.meta.dirname, "..", "configs", "smoke-juice-shop-qwen.json"));

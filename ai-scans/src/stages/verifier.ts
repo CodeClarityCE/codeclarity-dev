@@ -44,7 +44,6 @@ export function modelVerifier(): Verifier {
         ...(hypothesis ? { hypothesisId: hypothesis.id } : {}),
         findingId: finding.id,
         startedBy: "scan",
-        guidance: [],
         prompt: render(ctx.templates.verifier, {
           findingId: finding.id,
           attackFocus: finding.attackFocus,

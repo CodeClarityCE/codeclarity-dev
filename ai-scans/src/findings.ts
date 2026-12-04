@@ -80,6 +80,8 @@ export interface VerdictSummary {
 export interface CheckedFinding extends MergedFinding {
   citationFlags: CitationFlag[];
   verdict: VerdictSummary;
+  // Set when the driver accepted the finding at the findings checkpoint; it then counts as found whatever the verdict.
+  review?: "user-accepted";
 }
 
 // Injection-looking text the model saw: recorded, never counted as a finding.

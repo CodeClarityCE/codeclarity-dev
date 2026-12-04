@@ -109,7 +109,9 @@ test("a report with only observations has its own outcome, and observations are 
 });
 
 test("the findings checkpoint lets the driver reject a finding, and records the decision", async () => {
-  const driver = scriptedDriver([(cp) => ({ kind: "findings", rejected: [cp.findings[0].id] })]);
+  const driver = scriptedDriver([
+    (cp) => ({ kind: "findings", rejected: cp.kind === "findings" ? [cp.findings[0].id] : [] }),
+  ]);
   const result = await runScan({
     verifier: refutingVerifier,
     configuration: smokeConfig(),
@@ -126,7 +128,9 @@ test("the findings checkpoint lets the driver reject a finding, and records the 
     recordsDir: tempDir(),
   });
   assert.equal(driver.seen.length, 1);
-  assert.equal(driver.seen[0].findings[0].id, "P1-F1");
+  const seen = driver.seen[0];
+  assert.ok(seen.kind === "findings");
+  assert.equal(seen.findings[0].id, "P1-F1");
   assert.deepEqual(result.findings, []);
   const checkpoint = readRecord(result.recordDir).events.find((e) => e.type === "checkpoint")!;
   assert.deepEqual(checkpoint.data.decision, { kind: "findings", rejected: ["P1-F1"] });

@@ -24,7 +24,6 @@ export async function triage(ctx: ScanContext, slices: Slice[]): Promise<Hypothe
       sliceId: slice.id,
       attackFocus: OPEN_FOCUS,
       startedBy: "scan",
-      guidance: [],
       prompt: render(ctx.templates.triage, {
         ...sliceVars(slice),
         catalog: ctx.config.attackFocusCatalog.join(", "),
@@ -35,7 +34,7 @@ export async function triage(ctx: ScanContext, slices: Slice[]): Promise<Hypothe
     if (result.outcome === "stopped") break;
     for (const h of result.items) {
       const hypothesis: Hypothesis = {
-        id: `H${hypotheses.length + 1}`,
+        id: ctx.nextHypothesisId(),
         sliceId: slice.id,
         attackFocus: h.attackFocus,
         reason: h.reason,
@@ -58,9 +57,9 @@ export const sliceVars = (slice: Slice) => ({
   entryPoints: slice.entryPoints.map((p) => `- ${p}`).join("\n"),
 });
 
-export async function recordHypothesis(ctx: ScanContext, h: Hypothesis): Promise<void> {
+export async function recordHypothesis(ctx: ScanContext, h: Hypothesis, extra: object = {}): Promise<void> {
   const { id, triageProbeId, ...rest } = h;
-  await ctx.record.append("hypothesis", { hypothesisId: id, ...rest, probeId: triageProbeId });
+  await ctx.record.append("hypothesis", { hypothesisId: id, ...rest, probeId: triageProbeId, ...extra });
 }
 
 // Runs Semgrep on each entry point of the slice, when the scan has it; the calls are recorded like a probe's.

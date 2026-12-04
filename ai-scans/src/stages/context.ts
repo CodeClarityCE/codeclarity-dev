@@ -8,6 +8,7 @@ import type { PromptTemplate } from "../prompts.ts";
 import type { ScanRecordWriter } from "../record.ts";
 import type { Observation } from "../findings.ts";
 import type { Toolbox } from "../tools.ts";
+import type { Guidance } from "./checkpoints.ts";
 import type { ProbeOutcome } from "./probe.ts";
 import type { Verdict, Verifier } from "./verifier.ts";
 
@@ -58,8 +59,14 @@ export interface ScanContext {
   // Every probe's outcome and every observation, in the order they happened.
   probes: Array<{ probeId: string; outcome: ProbeOutcome }>;
   observations: Observation[];
+  // Guidance attached at checkpoints so far, and the time spent at checkpoints.
+  guidance: Guidance[];
+  checkpointTimeMs: number;
+  // Every slice id recorded, kept or not, so a slice added at a checkpoint gets a new one.
+  sliceIds: Set<string>;
   clock(): Date;
   // Called after every model call and probe with the running total.
   progress(): void;
   nextProbeId(): string;
+  nextHypothesisId(): string;
 }
