@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Command-line entry: `scan` runs an AI scan; `replay`, `verify` and `lineage` read a scan record;
+// Command-line entry: `scan` runs an AI scan; `replay`, `verify` and `lineage` read a scan record; `score` scores
+// records against the sealed labels;
 // `fetch-archive` caches a pinned source archive; `setup-tools` installs the pinned search tools.
 
 import { createHash } from "node:crypto";
@@ -19,6 +20,7 @@ import { readScanRecord } from "./record.ts";
 import { replayScan } from "./replay.ts";
 import { createModelTag, ollamaEndpoint } from "./endpoints/ollama.ts";
 import { runScan } from "./scan.ts";
+import { formatScore, score } from "./score.ts";
 import { findingLine, formatScanSummary } from "./summary.ts";
 import { oneLine, plain } from "./text.ts";
 import { ensureTools } from "./toolchain.ts";
@@ -29,6 +31,7 @@ const USAGE = `usage:
   node src/cli.ts verify --record <scan record dir>
   node src/cli.ts lineage --record <scan record dir> --finding <id>
   node src/cli.ts slices --record <scan record dir>
+  node src/cli.ts score --labels <labels.json> --adjudication <adjudication.json> --record <dir> [--record <dir> ...] [--json]
   node src/cli.ts fetch-archive --repo <owner/name> --commit <sha> [--out <dir>]
   node src/cli.ts create-model --config <ollama-config.json>
   node src/cli.ts setup-tools
@@ -132,6 +135,23 @@ async function showSlices(args: string[]): Promise<void> {
   process.stdout.write(`${JSON.stringify(kept, null, 2)}\n`);
 }
 
+// Scores scan records against the sealed labels and the adjudication file; the only command that reads the labels.
+async function scoreCommand(args: string[]): Promise<void> {
+  const { values } = parseArgs({
+    args,
+    options: {
+      labels: { type: "string" },
+      adjudication: { type: "string" },
+      record: { type: "string", multiple: true },
+      json: { type: "boolean" },
+    },
+  });
+  if (!values.labels || !values.adjudication || !values.record?.length)
+    throw new UsageError("score needs --labels, --adjudication and at least one --record");
+  const report = score({ records: values.record, labels: values.labels, adjudication: values.adjudication });
+  process.stdout.write(values.json ? `${JSON.stringify(report, null, 2)}\n` : plain(formatScore(report)));
+}
+
 async function endpointFor(config: EndpointConfig): Promise<ModelEndpoint> {
   if (config.provider === "ollama") return ollamaEndpoint(config);
   const apiKey = process.env.ANTHROPIC_API_KEY;
@@ -194,6 +214,7 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
   verify,
   lineage: showLineage,
   slices: showSlices,
+  score: scoreCommand,
   "fetch-archive": fetchArchive,
   "create-model": createModel,
   "setup-tools": setupTools,
