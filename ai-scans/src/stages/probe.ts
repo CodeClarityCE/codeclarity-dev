@@ -91,6 +91,8 @@ export async function runProbe<T = unknown>(ctx: ScanContext, spec: ProbeSpec<T>
   const { maxToolTurnsPerProbe, maxToolTurnsPerRecon } = ctx.config.limits;
   const kindLimit = spec.kind === "recon" ? (maxToolTurnsPerRecon ?? maxToolTurnsPerProbe) : maxToolTurnsPerProbe;
   const turnLimit = () => kindLimit + malformedAttempts.length;
+  // Set once a turn's input reaches the context budget; every later turn is then the last.
+  let contextFull = false;
   for (let turn = 1; turn <= turnLimit(); turn++) {
     // Later calls carry a longer context, so the last call's cost is the least the next one may cost.
     if (turn > 1) {
@@ -101,7 +103,7 @@ export async function runProbe<T = unknown>(ctx: ScanContext, spec: ProbeSpec<T>
       }
     }
     // The model sees its remaining turns; on the last one it can only report.
-    const turnsLeft = turnLimit() - turn + 1;
+    const turnsLeft = contextFull ? 1 : turnLimit() - turn + 1;
     messages.at(-1)!.content.push({ type: "text", text: budgetNote(turnsLeft, reportTool) });
     const offered = turnsLeft === 1 ? [reporting.definition] : tools;
     const request: ModelRequest = { system: ctx.templates.system.text, messages, tools: offered };
@@ -197,6 +199,21 @@ export async function runProbe<T = unknown>(ctx: ScanContext, spec: ProbeSpec<T>
       );
     }
     messages.push({ role: "user", content: results });
+    if (turnsLeft === 1) break;
+    // Decided from the recorded usage, so replay makes the same call.
+    const contextTokens = exchange.usage.inputTokens + exchange.usage.cacheReadTokens + exchange.usage.cacheWriteTokens;
+    const { reportAtContextTokens } = ctx.config.limits;
+    if (reportAtContextTokens !== undefined && contextTokens >= reportAtContextTokens && turnLimit() - turn > 1) {
+      contextFull = true;
+      await ctx.record.append("probe.last-turn", {
+        probeId,
+        turn: turn + 1,
+        reason: "context-budget",
+        contextTokens,
+        reportAtContextTokens,
+        turnsLeftByLimit: turnLimit() - turn,
+      });
+    }
   }
   return finish("turn-limit");
 }
