@@ -1,0 +1,51 @@
+# AI scans harness
+
+Throwaway proof of concept harness for AI scans ([spec #476](https://github.com/CodeClarityCE/codeclarity-dev/issues/476)). It lives on the `prototype/ai-scans` branch only and is never merged. Terms (AI scan, probe, slice, attack focus, scan record, source state) are defined under "AI scans" in the root `GLOSSARY.md`.
+
+It needs Node 26 and nothing else: Node runs the TypeScript directly, and there are no npm dependencies. This folder is outside the root pnpm workspace.
+
+## Tests
+
+```sh
+cd ai-scans
+node --test "test/**/*.test.ts"
+```
+
+Tests drive the scan module through its seam with the scripted fake endpoint (`src/endpoints/fake.ts`) and the scripted driver (`src/drivers/scripted.ts`). They never call a real model.
+
+## Running a smoke scan
+
+1. Fetch the pinned source archive into a cache outside the repository (prints the path and sha256):
+
+   ```sh
+   node src/cli.ts fetch-archive --repo juice-shop/juice-shop --commit ab1f9935be5aaaaab0e9f9cfe5daf6f237764f23
+   ```
+
+2. Run the scan against Claude Opus 5.5:
+
+   ```sh
+   ANTHROPIC_API_KEY=... node src/cli.ts scan \
+     --config configs/smoke-juice-shop-opus.json \
+     --archive ~/.cache/ai-scans/archives/juice-shop_juice-shop-ab1f9935be5aaaaab0e9f9cfe5daf6f237764f23.tar.gz
+   ```
+
+The scan refuses an archive whose sha256 differs from `target.archiveSha256`. It prints the scan record folder, each probe's outcome, tokens, cost and findings.
+
+Scan records go to `--records-dir`, else `$AI_SCANS_RECORDS_DIR`, else `~/ai-scans-records`. The harness refuses a records folder inside any git repository, since records quote scanned code.
+
+## Layout
+
+- `src/scan.ts`: the scan module. Scan configuration, source archive, model endpoint and checkpoint driver in; scan record out. Modes other than smoke are added by later tickets as stages behind this seam.
+- `src/endpoint.ts`, `src/endpoints/`: the model endpoint interface and its adapters (Anthropic over plain HTTP, scripted fake).
+- `src/driver.ts`, `src/drivers/`: the checkpoint driver interface and its adapters (unattended, scripted).
+- `src/stages/probe.ts`: one probe, a tool loop that ends with `report_findings`.
+- `src/tools.ts`: `read_file` and `list_directory`, confined to the extracted archive (symlinks resolved).
+- `src/record.ts`, `src/redact.ts`: the scan record (`scan.json` header, hash-chained `events.jsonl`), with keys and auth headers redacted.
+- `prompts/`: prompt templates, pinned by sha256 in each scan record header.
+- `configs/`: scan configurations.
+
+## Scan record
+
+`scan.json` pins the source state (repository, commit, diff and tree hashes, archive sha256), the harness commit (and whether the folder was dirty), each prompt template's sha256, the endpoint settings (fallback off), the price table, the mode, the driver and the whole frozen scan configuration.
+
+`events.jsonl` has one event per line: `{seq, type, time, prevHash, data}`. The first event's `prevHash` is the sha256 of the `scan.json` bytes; each later one is the sha256 of the previous line. Event types so far: `scan.started`, `probe.started`, `model.exchange` (redacted request and response, response id, serving model, stop reason, tokens, latency, cost), `tool.call` (including refusals with their reason), `probe.finished` (outcome: findings, no-findings, malformed, refusal, error or turn-limit), `checkpoint` and `scan.finished`.

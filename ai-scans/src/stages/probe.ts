@@ -1,0 +1,108 @@
+// One probe: a model run with read-only tools that ends in report_findings.
+
+import { addUsage, costOf } from "../cost.ts";
+import type { ContentBlock, Message, Usage } from "../endpoint.ts";
+import { emptyUsage } from "../endpoint.ts";
+import type { Finding, Observation } from "../findings.ts";
+import { parseReport, REPORT_TOOL, reportToolDefinition } from "../findings.ts";
+import type { ScanContext } from "./context.ts";
+
+export type ProbeOutcome = "findings" | "no-findings" | "malformed" | "refusal" | "error" | "turn-limit";
+
+export interface ProbeSpec {
+  kind: string;
+  sliceId: string;
+  attackFocus: string;
+  hypothesisId?: string;
+  startedBy: "scan" | "user";
+  guidance: string[];
+  prompt: string;
+}
+
+export interface ProbeResult {
+  probeId: string;
+  outcome: ProbeOutcome;
+  findings: Finding[];
+  observations: Observation[];
+  usage: Usage;
+  costUsd: number;
+}
+
+export async function runProbe(ctx: ScanContext, spec: ProbeSpec): Promise<ProbeResult> {
+  const probeId = ctx.nextProbeId();
+  const { prompt, ...lineage } = spec;
+  await ctx.record.append("probe.started", { probeId, ...lineage });
+
+  const price = ctx.config.priceTable[ctx.endpoint.settings.model] ?? ctx.config.priceTable[ctx.config.endpoint.model];
+  const tools = [...ctx.toolbox.definitions, reportToolDefinition(ctx.config.attackFocusCatalog)];
+  const messages: Message[] = [{ role: "user", content: [{ type: "text", text: prompt }] }];
+  let usage = emptyUsage();
+  let costUsd = 0;
+
+  const finish = async (
+    outcome: ProbeOutcome,
+    findings: Finding[] = [],
+    observations: Observation[] = [],
+    detail?: unknown,
+  ) => {
+    ctx.spend.probes += 1;
+    await ctx.record.append("probe.finished", { probeId, outcome, findings, observations, usage, costUsd, detail });
+    return { probeId, outcome, findings, observations, usage, costUsd };
+  };
+
+  for (let turn = 1; turn <= ctx.config.limits.maxToolTurnsPerProbe; turn++) {
+    const exchange = await ctx.endpoint.send({ system: ctx.templates.system.text, messages, tools });
+    const exchangeCost = price ? costOf(exchange.usage, price) : 0;
+    usage = addUsage(usage, exchange.usage);
+    costUsd += exchangeCost;
+    ctx.spend.usage = addUsage(ctx.spend.usage, exchange.usage);
+    ctx.spend.costUsd += exchangeCost;
+    await ctx.record.append("model.exchange", {
+      probeId,
+      turn,
+      request: exchange.request,
+      response: exchange.response,
+      responseId: exchange.responseId,
+      servingModel: exchange.servingModel,
+      stopReason: exchange.stopReason,
+      stopDetails: exchange.stopDetails ?? null,
+      usage: exchange.usage,
+      latencyMs: exchange.latencyMs,
+      costUsd: exchangeCost,
+    });
+
+    if (exchange.response.status !== 200) return finish("error", [], [], { status: exchange.response.status });
+    if (exchange.stopReason === "refusal") return finish("refusal", [], [], exchange.stopDetails ?? null);
+
+    const toolUses = exchange.content.filter((b) => b.type === "tool_use");
+    const report = toolUses.find((b) => b.name === REPORT_TOOL);
+    if (report) {
+      const parsed = parseReport(report.input, ctx.config.attackFocusCatalog);
+      if (!parsed.ok) return finish("malformed", [], [], { errors: parsed.errors });
+      const findings = parsed.findings.map((f, i) => ({
+        ...f,
+        id: `${probeId}-F${i + 1}`,
+        probeId,
+        sliceId: spec.sliceId,
+      }));
+      return finish(findings.length ? "findings" : "no-findings", findings, parsed.observations);
+    }
+    // Ending without the report is malformed, never "no finding".
+    if (toolUses.length === 0)
+      return finish("malformed", [], [], { reason: `ended with ${exchange.stopReason} and no report` });
+
+    messages.push({ role: "assistant", content: exchange.content });
+    const results: ContentBlock[] = [];
+    for (const use of toolUses) {
+      const result = await ctx.toolbox.call(use.name, use.input);
+      await ctx.record.append("tool.call", { probeId, toolUseId: use.id, name: use.name, input: use.input, ...result });
+      results.push(
+        result.outcome === "ok"
+          ? { type: "tool_result", toolUseId: use.id, content: result.content, isError: false }
+          : { type: "tool_result", toolUseId: use.id, content: `refused: ${result.reason}`, isError: true },
+      );
+    }
+    messages.push({ role: "user", content: results });
+  }
+  return finish("turn-limit");
+}

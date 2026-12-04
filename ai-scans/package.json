@@ -1,0 +1,13 @@
+{
+  "name": "ai-scans-harness",
+  "private": true,
+  "type": "module",
+  "description": "Throwaway AI scan proof of concept harness (prototype/ai-scans, never merged)",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "test": "node --test \"test/**/*.test.ts\"",
+    "scan": "node src/cli.ts scan"
+  }
+}
