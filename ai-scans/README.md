@@ -97,7 +97,7 @@ node src/cli.ts scan --config configs/companion-juice-shop-qwen.json \
 node src/cli.ts replay --record <scan record folder it printed>
 ```
 
-Suggested steps: at recon, `drop S2` and `guide slice S1 <a hint>`; at triage, `add S1 xss <reason>`; press Enter for the first pass, then `stop-all`; at the findings checkpoint, `accept` or `reject` a finding. It takes about 5 minutes of model time.
+Suggested steps: at recon, `drop S2` and `guide slice S1 <a hint>`; at triage, `add S1 xss <reason>`; press Enter for the first pass, then `stop-all`; at the findings checkpoint, `accept` or `reject` a finding. With Qwen on the Ollama host it takes about 15 minutes of model time (6 probes).
 
 ## Budget and time caps
 
