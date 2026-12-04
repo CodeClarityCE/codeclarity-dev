@@ -8,7 +8,7 @@ Research note, 4 December 2026. It surveys published systems and evaluations tha
 
 **Repeating passes is necessary, and the evidence is strong.** The same prompt on the same code returns different findings each time: 3, then 6, then 11 IDOR findings on one web app [18]; one real kernel bug found in 8 of 100 runs on a small slice and 1 of 100 on a larger one [20]; Naptime's buffer-overflow score rising from 0.71 with one trajectory to 1.00 with ten [5]. Vendors now tell users to union findings across runs [11][12][17].
 
-**No public source supports the specific "12 passes" figure for Firefox.** Mozilla's and Anthropic's posts describe per-file jobs, focused prompts and a test-case oracle, but give no pass count (see "What could not be verified").
+**Mozilla runs its scans several times, but no written source gives a pass count.** A French video interview about Mythos says the scans are repeated [36]. Mozilla's and Anthropic's posts describe per-file jobs, focused prompts and a test-case oracle, but give no number (see "What could not be verified").
 
 **Without an execution oracle, precision is the weak point.** Static-only runs on web apps kept 14% to 22% of their findings as real [17][18]. With a PoC oracle, false positives fall to near zero [1][11]. The AI scans map is static only, so the prototype will live at the low end unless it adds a strong verifier pass.
 
@@ -63,7 +63,7 @@ Research note, 4 December 2026. It surveys published systems and evaluations tha
 
 ## What could not be verified
 
-- **Firefox's 12 passes and one attack in mind.** No Mozilla or Anthropic post found states that Firefox scans repeat 12 times, or that each run carries one attack. Mozilla's posts describe one file per VM, a prompt pattern of "there is a bug in this part of the code, please find it and build a testcase", and sandbox-escape prompts [1][2][4]. The figure may come from a talk or private exchange; until a source turns up, treat 12 as a design choice, not evidence.
+- **Firefox's 12 passes and one attack in mind.** A French video interview about Mythos says Mozilla repeats its scans [36]; its transcript could not be fetched, so the count of 12 and the wording are unchecked. No Mozilla or Anthropic post states that Firefox scans repeat 12 times, or that each run carries one attack. Mozilla's posts describe one file per VM, a prompt pattern of "there is a bug in this part of the code, please find it and build a testcase", and sandbox-escape prompts [1][2][4]. Until a written source turns up, treat 12 as a design choice, not evidence.
 - **Pass counts for Big Sleep, Codex Security and Mozilla's pipeline**, and how their findings are deduplicated, are not published [1][6][15].
 - **Recall for open-source web app scans.** Semgrep and GitHub Security Lab both say false negatives cannot be measured on real apps [17][18].
 - **The MultiVer paper's authors** were not listed on the page read [26].
@@ -116,3 +116,4 @@ Research note, 4 December 2026. It surveys published systems and evaluations tha
 33. Ament et al. _AI can turn security fixes into working exploits before users receive an update._ Epoch AI, 29 October 2026. <https://epoch.ai/publications/open-weight-models-patch-gap>
 34. GitHub. _CodeQL: Supported languages and frameworks._ <https://codeql.github.com/docs/codeql-overview/supported-languages-and-frameworks/>
 35. Semgrep. _Supported languages._ <https://docs.semgrep.dev/supported-languages>
+36. _Il a eu accès à Mythos, l'IA trop dangereuse pour le public._ Video interview (French), YouTube. Transcript not checked. <https://www.youtube.com/watch?v=VdpqKwFXYls>
