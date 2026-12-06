@@ -85,3 +85,11 @@ enum api/src/codeclarity_modules/exceptions/exception.types.ts#ExceptionState fr
 enum api/src/codeclarity_modules/vex/vex.types.ts#VexFormat frontend/src/codeclarity_components/vex/vex.ts#VexFormat
 # The fixture analysis whose CycloneDX components the CLI's SBOM and the API's VEX must share
 file api/test/integration/fixtures/vex/cyclonedx-components.json backend/cmd/testdata/cyclonedx-components.json
+
+# AI scans
+enum api/src/codeclarity_modules/ai_scans/ai-scans.types.ts#AiScanStatus frontend/src/codeclarity_components/ai_scans/ai-scan.entity.ts#AiScanStatus
+enum api/src/codeclarity_modules/ai_scans/ai-scans.types.ts#AiScanMode frontend/src/codeclarity_components/ai_scans/ai-scan.entity.ts#AiScanMode
+enum api/src/codeclarity_modules/ai_scans/ai-scans.types.ts#AiScanFindingReviewState frontend/src/codeclarity_components/ai_scans/ai-scan.entity.ts#FindingReviewState
+
+# Notifications
+enum api/src/base_modules/notifications/notification.entity.ts#NotificationContentType frontend/src/codeclarity_components/shell/notification.entity.ts#NotificationContentType
