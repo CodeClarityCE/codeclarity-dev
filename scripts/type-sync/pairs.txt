@@ -89,6 +89,7 @@ file api/test/integration/fixtures/vex/cyclonedx-components.json backend/cmd/tes
 # AI scans
 enum api/src/codeclarity_modules/ai_scans/ai-scans.types.ts#AiScanStatus frontend/src/codeclarity_components/ai_scans/ai-scan.entity.ts#AiScanStatus
 enum api/src/codeclarity_modules/ai_scans/ai-scans.types.ts#AiScanMode frontend/src/codeclarity_components/ai_scans/ai-scan.entity.ts#AiScanMode
+enum api/src/codeclarity_modules/ai_scans/ai-scans.types.ts#AiScanCheckpointStatus frontend/src/codeclarity_components/ai_scans/ai-scan.entity.ts#AiScanCheckpointStatus
 enum api/src/codeclarity_modules/ai_scans/ai-scans.types.ts#AiScanFindingReviewState frontend/src/codeclarity_components/ai_scans/ai-scan.entity.ts#FindingReviewState
 enum api/src/codeclarity_modules/ai_scans/ai-scan-endpoint.types.ts#AiScanEndpointKind frontend/src/codeclarity_components/ai_scans/ai-scan-endpoint.entity.ts#AiScanEndpointKind
 enum api/src/codeclarity_modules/ai_scans/ai-scan-endpoint.types.ts#AiScanEndpointStatus frontend/src/codeclarity_components/ai_scans/ai-scan-endpoint.entity.ts#AiScanEndpointStatus
