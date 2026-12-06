@@ -1,5 +1,8 @@
 # The dev stack's COOKIE_SECRET, a deliberate dev-only value.
 6befa1ebf123c175f2e2ffdf28881061a719a84a:.cloud/env/.env.dev:generic-api-key:8
+
+# The dev stack's SECRETS_ENCRYPTION_KEY, a deliberate dev-only value (also in api/env/.env.dev).
+.cloud/env/.env.dev.secrets-key:generic-api-key:3
 .cloud/env/.env.dev:generic-api-key:8
 
 # A made-up NVD key in a broker policy test.

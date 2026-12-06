@@ -313,7 +313,7 @@ Everything that decides what an AI scan does, frozen when it starts: target, sou
 _Avoid_: Settings, profile, preset
 
 **Scan record**:
-Everything one AI scan recorded, in order and unaltered: its scan configuration, source state, every probe as sent and received, every user action and every result, enough to replay the scan and reach the same findings.
+Everything one AI scan recorded, in order and unaltered: its scan configuration, source state, every probe as sent and received, every user action and every result, enough to replay the scan and reach the same findings. It holds the project's source, so only organization ADMINs can download it, and it expires with its source archive after the retention period while the scan's findings and decisions stay.
 _Avoid_: Audit log (that is an organization's record of who did what), trace, transcript
 
 **Source state**:
