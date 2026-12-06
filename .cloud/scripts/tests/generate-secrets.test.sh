@@ -70,7 +70,7 @@ test_an_empty_volume_gets_every_secret_each_service_reads() {
 		rabbitmq/definitions/00-users.json rabbitmq/definitions/10-dead-letter.json rabbitmq/ca.crt rabbitmq/server.crt rabbitmq/server.key \
 		knowledge-restore/env knowledge-restore/ca.crt \
 		migrate/.env.prod migrate/ca.crt \
-		api/.env.prod api/ca.crt api-jwt/private.pem api-jwt/public.pem api-secrets-key/key ai-scan/env \
+		api/.env.prod api/ca.crt api-jwt/private.pem api-jwt/public.pem api-secrets-key/key ai-scan/env ai-scan/ca.crt \
 		service/env service/ca.crt follower/env follower/ca.crt plugin/env plugin/ca.crt knowledge/env knowledge/ca.crt \
 		grafana/admin_password grafana/cc_exporter_password grafana/ca.crt \
 		exporter/cc_exporter_password exporter/ca.crt; do
