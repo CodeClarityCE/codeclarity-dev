@@ -319,3 +319,11 @@ _Avoid_: Audit log (that is an organization's record of who did what), trace, tr
 **Source state**:
 The exact code an AI scan read: a commit, plus any diff on top of it.
 _Avoid_: Version, snapshot (that is a point in an experiment's grid)
+
+**AI scan finding**:
+One vulnerability an AI scan reports in a project's own code, at a file and line range, after merging, with the verifier's verdict. "Finding" is fine as the short form on AI scan pages.
+_Avoid_: Vulnerability instance (that is a known vulnerability in a dependency), issue, alert
+
+**Finding review**:
+A person's call on an AI scan finding: Unreviewed, Confirmed, False positive, or Accepted risk until an expiry; each change keeps its author, time and statement, and a later scan's same finding takes the earlier review.
+_Avoid_: Exception (that applies to vulnerability instances), triage, dismissal
