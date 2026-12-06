@@ -316,6 +316,10 @@ _Avoid_: Settings, profile, preset
 Everything one AI scan recorded, in order and unaltered: its scan configuration, source state, every probe as sent and received, every user action and every result, enough to replay the scan and reach the same findings. It holds the project's source, so only organization ADMINs can download it, and it expires with its source archive after the retention period while the scan's findings and decisions stay.
 _Avoid_: Audit log (that is an organization's record of who did what), trace, transcript
 
+**Hosted endpoint consent**:
+An organization ADMIN's recorded agreement to send the organization's source code to a hosted model provider through one endpoint, given after a screen that says what is sent, to whom and for how long. It covers that endpoint's provider, model and base URL under one version of the consent text; changing any of them, or a material change to the text, needs it again. Withdrawing it disables the endpoint and stops its scans, but cannot recall code already sent.
+_Avoid_: Agreement, opt-in, acknowledgement
+
 **Source state**:
 The exact code an AI scan read: a commit, plus any diff on top of it.
 _Avoid_: Version, snapshot (that is a point in an experiment's grid)
