@@ -1,7 +1,6 @@
 #!/bin/sh
-# Checks every AI scan tools container, in the dev stack and in production: no network, a read-only
-# root, no capabilities, no new privileges, no secrets, and only its scratch volume (read-only), its
-# socket volume and a tmpfs mounted.
+# Checks every AI scan tools container, dev and production: no network, read-only root, no
+# capabilities or new privileges, user 1000, no secrets, and only its scratch, socket and tmpfs mounts.
 # Usage: sh .cloud/scripts/tests/ai-scan-tools.test.sh
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../../.." && pwd)
@@ -42,7 +41,7 @@ for file in $files; do
 	for svc in $services; do
 		n=${svc#ai-scan-tools-}
 		block=$(service_block "$path" "$svc")
-		for want in "network_mode: none" "read_only: true" "cap_drop: [ALL]" 'security_opt: ["no-new-privileges:true"]'; do
+		for want in 'user: "1000:1000"' "network_mode: none" "read_only: true" "cap_drop: [ALL]" 'security_opt: ["no-new-privileges:true"]'; do
 			printf '%s\n' "$block" | grep -qxF "    $want" && r=ok || r=bad
 			check "$file $svc: $want" "$r"
 		done
