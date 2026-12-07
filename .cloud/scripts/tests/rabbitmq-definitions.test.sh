@@ -51,7 +51,7 @@ arguments_accepted() {
 		quorum) allowed=$quorum_args ;;
 		*) allowed="" ;;
 		esac
-		printf '%s\n' $allowed | grep -qx -- "$arg" || {
+		printf '%s\n' "$allowed" | tr ' ' '\n' | grep -qx -- "$arg" || {
 			echo "queue $queue ($type) has $arg, which RabbitMQ refuses for that type" >>"$work/out"
 			bad=1
 		}
