@@ -329,5 +329,5 @@ One vulnerability an AI scan reports in a project's own code, at a file and line
 _Avoid_: Vulnerability instance (that is a known vulnerability in a dependency), issue, alert
 
 **Finding review**:
-A person's call on an AI scan finding: Unreviewed, Confirmed, False positive, or Accepted risk until an expiry; each change keeps its author, time and statement, and a later scan's same finding takes the earlier review.
+A person's call on an AI scan finding: Unreviewed, Confirmed, False positive, Accepted risk until an expiry, or Fixed; each change keeps its author, time and statement, and a later scan's same finding takes the earlier review, except that one marked Fixed and found again goes back to Unreviewed.
 _Avoid_: Exception (that applies to vulnerability instances), triage, dismissal
