@@ -2,6 +2,10 @@
 6befa1ebf123c175f2e2ffdf28881061a719a84a:.cloud/env/.env.dev:generic-api-key:8
 .cloud/env/.env.dev:generic-api-key:8
 
+# The dev stack's SECRETS_ENCRYPTION_KEY for the api and service-ai-scan, a deliberate dev-only value.
+10175bccadc326778f3556afe38d68fc8a5282c7:.cloud/env/.env.dev.secrets-key:generic-api-key:3
+.cloud/env/.env.dev.secrets-key:generic-api-key:3
+
 # A made-up NVD key in a broker policy test.
 a5084667ccf8821ba3e5d7164e27130707f0e459:.devcontainer/broker/policy_test.go:generic-api-key:539
-.devcontainer/broker/policy_test.go:generic-api-key:525
+.devcontainer/broker/policy_test.go:generic-api-key:592

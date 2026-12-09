@@ -36,6 +36,9 @@ reading the code for the first time; the decisions in [`docs/adr/`](adr/README.m
     names. The plugins that depend on an SBOM wait for this **package import**
     ([ADR 0023](adr/0023-sbom-dependents-wait-for-the-package-import.md)).
   - `scheduler` starts scheduled analyses; `notifier` sends notifications.
+  - `ai-scan` runs **AI scans** (preview) one step at a time over the `ai_scan_steps` queue. Each replica is a
+    pair of containers from one image: the worker, and a tools container with no network that reads the scan's
+    source read-only.
 - **Plugins** (`backend/plugins/`, Go): each one does one stage of an analysis, such as building the SBOM of an npm
   or PHP project, finding vulnerabilities, finding licences, or running CodeQL. An **analyzer** is an ordered set of
   plugin stages; the Default Analyzer is the one every instance starts with.

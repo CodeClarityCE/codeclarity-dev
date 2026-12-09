@@ -313,9 +313,21 @@ Everything that decides what an AI scan does, frozen when it starts: target, sou
 _Avoid_: Settings, profile, preset
 
 **Scan record**:
-Everything one AI scan recorded, in order and unaltered: its scan configuration, source state, every probe as sent and received, every user action and every result, enough to replay the scan and reach the same findings.
+Everything one AI scan recorded, in order and unaltered: its scan configuration, source state, every probe as sent and received, every user action and every result, enough to replay the scan and reach the same findings. It holds the project's source, so only organization ADMINs can download it, and it expires with its source archive after the retention period while the scan's findings and decisions stay.
 _Avoid_: Audit log (that is an organization's record of who did what), trace, transcript
+
+**Hosted endpoint consent**:
+An organization ADMIN's recorded agreement to send the organization's source code to a hosted model provider through one endpoint, given after a screen that says what is sent, to whom and for how long. It covers that endpoint's provider, model and base URL under one version of the consent text; changing any of them, or a material change to the text, needs it again. Withdrawing it disables the endpoint and stops its scans, but cannot recall code already sent.
+_Avoid_: Agreement, opt-in, acknowledgement
 
 **Source state**:
 The exact code an AI scan read: a commit, plus any diff on top of it.
 _Avoid_: Version, snapshot (that is a point in an experiment's grid)
+
+**AI scan finding**:
+One vulnerability an AI scan reports in a project's own code, at a file and line range, after merging, with the verifier's verdict. "Finding" is fine as the short form on AI scan pages.
+_Avoid_: Vulnerability instance (that is a known vulnerability in a dependency), issue, alert
+
+**Finding review**:
+A person's call on an AI scan finding: Unreviewed, Confirmed, False positive, Accepted risk until an expiry, or Fixed; each change keeps its author, time and statement, and a later scan's same finding takes the earlier review, except that one marked Fixed and found again goes back to Unreviewed.
+_Avoid_: Exception (that applies to vulnerability instances), triage, dismissal
