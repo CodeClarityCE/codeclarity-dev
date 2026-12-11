@@ -1,8 +1,8 @@
 # Architecture overview
 
 How CodeClarity is put together, and how a request in the web app becomes an analysis. It is written for people
-reading the code for the first time; the agent docs in [`docs/agents/`](agents/) and the decisions in
-[`docs/adr/`](adr/) go deeper. Terms in **bold** are defined in [`GLOSSARY.md`](../GLOSSARY.md).
+reading the code for the first time; the decisions in [`docs/adr/`](adr/README.md) and the topic docs listed in
+[`docs/README.md`](README.md) go deeper. Terms in **bold** are defined in [`GLOSSARY.md`](../GLOSSARY.md).
 
 ## The parts
 
@@ -33,8 +33,12 @@ reading the code for the first time; the agent docs in [`docs/agents/`](agents/)
   - `downloader` clones the project's repository at the requested ref, when the analysis needs the source.
   - `knowledge` keeps the knowledge database current from its **knowledge sources** (NVD, GCVE, OSV, KEV and others).
   - `packageFollower` fetches package metadata from registries such as npm and Packagist for the packages an SBOM
-    names.
+    names. The plugins that depend on an SBOM wait for this **package import**
+    ([ADR 0023](adr/0023-sbom-dependents-wait-for-the-package-import.md)).
   - `scheduler` starts scheduled analyses; `notifier` sends notifications.
+  - `ai-scan` runs **AI scans** (preview) one step at a time over the `ai_scan_steps` queue. Each replica is a
+    pair of containers from one image: the worker, and a tools container with no network that reads the scan's
+    source read-only.
 - **Plugins** (`backend/plugins/`, Go): each one does one stage of an analysis, such as building the SBOM of an npm
   or PHP project, finding vulnerabilities, finding licences, or running CodeQL. An **analyzer** is an ordered set of
   plugin stages; the Default Analyzer is the one every instance starts with.
@@ -68,7 +72,7 @@ start a lost analysis again after a crash or restart.
 
 ## Running it
 
-- Development: `make up` in this repository starts every part with hot reload; see the [README](../README.md).
+- Development: `make up` in this repository starts every part with hot reload; see the [development guide](../CONTRIBUTING.md).
 - Production: one Compose file, released from [`deployment/`](../deployment/), sized for the **reference machine**
   (ADR 0012); its README has the support matrix.
 - Optional components, such as CodeQL and monitoring, are off until an operator turns on their Compose profile.

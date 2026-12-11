@@ -2,6 +2,8 @@
 # One pair per line: kind, the API's file#symbol, the frontend copy's file#symbol.
 # enum: every API member must be in the frontend copy with the same value; extra frontend members are fine.
 # list: both lists must hold exactly the same entries.
+# keys: every top-level key of the API object literal must be a key of the frontend's; extra frontend keys are fine.
+# codes: the API side is a directory; every `static <symbol> = "..."` in its .ts files (specs aside) must be a string value of the frontend object.
 
 # Organization audit log
 enum api/src/base_modules/organizations/log/orgAuditLog.types.ts#ActionType frontend/src/codeclarity_components/organizations/audit_logs/AuditLog.ts#ActionType
@@ -48,5 +50,51 @@ enum api/src/codeclarity_modules/vulnerability_instances/vulnerability-trend.typ
 # file: the two files must be identical.
 file api/src/codeclarity_modules/results/vulnerabilities/utils/instance-status.cases.json backend/plugins/vuln-finder/testdata/instance-status-cases.json
 
+# Shared exception matching cases: the API's SQL rule and vuln-finder's Go copy both run them.
+# file: the two files must be identical.
+file api/src/codeclarity_modules/exceptions/exception-matching.cases.json backend/plugins/vuln-finder/testdata/exception-matching-cases.json
+
 # Remediations
 enum api/src/codeclarity_modules/remediations/remediation.types.ts#RemediationKind frontend/src/codeclarity_components/vulnerabilities/organization_vulnerability.entity.ts#RemediationKind
+
+# Available updates
+enum api/src/codeclarity_modules/updates/updates.types.ts#UpdatesTab frontend/src/codeclarity_components/updates/updates.entity.ts#UpdatesTab
+enum api/src/codeclarity_modules/updates/updates.types.ts#UpdateRowKind frontend/src/codeclarity_components/updates/updates.entity.ts#UpdateRowKind
+enum api/src/codeclarity_modules/updates/updates.types.ts#UpdateEcosystem frontend/src/codeclarity_components/updates/updates.entity.ts#UpdateEcosystem
+enum api/src/codeclarity_modules/updates/updates.types.ts#UpdateTargetKind frontend/src/codeclarity_components/updates/updates.entity.ts#UpdateTargetKind
+enum api/src/codeclarity_modules/updates/updates.types.ts#VersionJump frontend/src/codeclarity_components/updates/updates.entity.ts#VersionJump
+enum api/src/codeclarity_modules/updates/updates.types.ts#UpdateChange frontend/src/codeclarity_components/updates/updates.entity.ts#UpdateChange
+enum api/src/codeclarity_modules/updates/updates.types.ts#HoldBoundKind frontend/src/codeclarity_components/updates/updates.entity.ts#HoldBoundKind
+enum api/src/codeclarity_modules/updates/updates.types.ts#ImpactLevel frontend/src/codeclarity_components/updates/updates.entity.ts#ImpactLevel
+enum api/src/codeclarity_modules/updates/updates.types.ts#ImpactReason frontend/src/codeclarity_components/updates/updates.entity.ts#ImpactReason
+enum api/src/codeclarity_modules/updates/update-group-suggestions.types.ts#UpdateGroupSuggestionSource frontend/src/codeclarity_components/updates/updates.entity.ts#UpdateGroupSuggestionSource
+enum api/src/codeclarity_modules/vulnerability_instances/diff-links.ts#SourceChangesBasis frontend/src/codeclarity_components/updates/updates.entity.ts#SourceChangesBasis
+
+# API error codes: the errorMessages keys are the codes the API sends as error_code.
+keys api/src/types/error.types.ts#errorMessages frontend/src/utils/api/ApiErrors.ts#APIErrors
+# Error classes that declare only a static errorCode, with no errorMessages key.
+codes api/src#errorCode frontend/src/utils/api/ApiErrors.ts#APIErrors
+
+# Vulnerability exceptions
+enum api/src/codeclarity_modules/exceptions/exception.types.ts#ExceptionKind frontend/src/codeclarity_components/exceptions/exception.entity.ts#ExceptionKind
+enum api/src/codeclarity_modules/exceptions/exception.types.ts#ExceptionJustification frontend/src/codeclarity_components/exceptions/exception.entity.ts#ExceptionJustification
+enum api/src/codeclarity_modules/exceptions/exception.types.ts#ExceptionEndReason frontend/src/codeclarity_components/exceptions/exception.entity.ts#ExceptionEndReason
+enum api/src/codeclarity_modules/exceptions/exception.types.ts#ExceptionState frontend/src/codeclarity_components/exceptions/exception.entity.ts#ExceptionState
+
+# VEX documents
+enum api/src/codeclarity_modules/vex/vex.types.ts#VexFormat frontend/src/codeclarity_components/vex/vex.ts#VexFormat
+# The fixture analysis whose CycloneDX components the CLI's SBOM and the API's VEX must share
+file api/test/integration/fixtures/vex/cyclonedx-components.json backend/cmd/testdata/cyclonedx-components.json
+
+# AI scans
+enum api/src/codeclarity_modules/ai_scans/ai-scans.types.ts#AiScanStatus frontend/src/codeclarity_components/ai_scans/ai-scan.entity.ts#AiScanStatus
+enum api/src/codeclarity_modules/ai_scans/ai-scans.types.ts#AiScanMode frontend/src/codeclarity_components/ai_scans/ai-scan.entity.ts#AiScanMode
+enum api/src/codeclarity_modules/ai_scans/ai-scans.types.ts#AiScanCheckpointStatus frontend/src/codeclarity_components/ai_scans/ai-scan.entity.ts#AiScanCheckpointStatus
+enum api/src/codeclarity_modules/ai_scans/ai-scans.types.ts#AiScanHypothesisStatus frontend/src/codeclarity_components/ai_scans/ai-scan.entity.ts#AiScanHypothesisStatus
+enum api/src/codeclarity_modules/ai_scans/ai-scans.types.ts#AiScanFindingReviewState frontend/src/codeclarity_components/ai_scans/ai-scan.entity.ts#FindingReviewState
+enum api/src/codeclarity_modules/ai_scans/ai-scan-endpoint.types.ts#AiScanEndpointKind frontend/src/codeclarity_components/ai_scans/ai-scan-endpoint.entity.ts#AiScanEndpointKind
+enum api/src/codeclarity_modules/ai_scans/ai-scan-endpoint.types.ts#AiScanEndpointStatus frontend/src/codeclarity_components/ai_scans/ai-scan-endpoint.entity.ts#AiScanEndpointStatus
+enum api/src/codeclarity_modules/ai_scans/ai-scan-endpoint.types.ts#AiScanConsentState frontend/src/codeclarity_components/ai_scans/ai-scan-endpoint.entity.ts#AiScanConsentState
+
+# Notifications
+enum api/src/base_modules/notifications/notification.entity.ts#NotificationContentType frontend/src/codeclarity_components/shell/notification.entity.ts#NotificationContentType

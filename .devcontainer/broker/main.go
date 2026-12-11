@@ -71,6 +71,7 @@ var commands = map[string]command{
 	"knowledge-osv":    {run: (*broker).knowledgeOSV},
 	"knowledge-update": {run: (*broker).knowledgeUpdate},
 	"dump-knowledge":   {runWaived: (*broker).dumpKnowledge},
+	"root-lockfile":    {run: (*broker).rootLockfile},
 }
 
 func main() {

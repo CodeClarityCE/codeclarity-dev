@@ -15,6 +15,7 @@ use (
 	backend/services/notifier
 	backend/services/packageFollower
 	backend/services/scheduler
+	backend/services/ai-scan
 
 	backend/utilities/amqp-helper
 	backend/utilities/boilerplates

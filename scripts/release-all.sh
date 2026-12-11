@@ -3,7 +3,8 @@
 #
 # For each repo:
 #   1. bump CodeClarityCE go.mod requirements to the tags released upstream in
-#      this run (or, for backend / codeclarity-dev, the submodule pointers);
+#      this run (or, for backend / codeclarity-dev, the submodule pointers; a moved
+#      api or frontend pointer also regenerates the root pnpm-lock.yaml in Docker);
 #   2. bump the version file CI checks (config.json, or package.json for
 #      api / frontend) to the next vX.Y.(N+1), keeping its suffix (such as
 #      -beta) unless --suffix names a new one;
@@ -89,7 +90,7 @@ parse_args() {
 			shift
 			;;
 		-h | --help)
-			sed -n '2,53p' "$0"
+			sed -n '2,54p' "$0"
 			exit 0
 			;;
 		*)
@@ -180,12 +181,12 @@ has_release_workflow() {
 releaser() {
 	if has_release_workflow "$1"; then
 		ci_release_on "$1" ||
-			die "$1 has a release workflow but CI_RELEASE is not true (see docs/ci-release-test.md)"
+			die "$1 has a release workflow but CI_RELEASE is not true (see docs/maintainers/ci-release-test.md)"
 		echo workflow
 	elif actions_releases "$1"; then
 		echo actions
 	elif actions_can_release "$1"; then
-		die "$1 has a releasing caller but CI_RELEASE is not true (see docs/ci-release-test.md)"
+		die "$1 has a releasing caller but CI_RELEASE is not true (see docs/maintainers/ci-release-test.md)"
 	else
 		echo script
 	fi
@@ -217,8 +218,9 @@ if [[ -f "$STATE_FILE" ]]; then
 	done <"$STATE_FILE"
 fi
 
+# The newest v* tag on main; git stops at one, since piping to head can kill git under pipefail.
 latest_tag() {
-	in_repo "$1" tag --merged origin/main --list 'v*' --sort=-v:refname | head -1
+	in_repo "$1" for-each-ref --count=1 --merged origin/main --sort=-v:refname --format='%(refname:strip=2)' 'refs/tags/v*'
 }
 
 # Next patch version; keeps the suffix unless a new one is given (beta for -beta).
@@ -332,6 +334,10 @@ preflight() {
 	if [[ $DRY_RUN -eq 0 ]]; then
 		command -v gh >/dev/null || die "gh is not installed"
 		command -v jq >/dev/null || die "jq is not installed"
+		# The umbrella step regenerates the root lockfile in Docker, or through the devcontainer broker;
+		# fail before any repo is released.
+		[[ -n "$ONLY" && "$ONLY" != . ]] || command -v docker >/dev/null || [[ -e "${CODECLARITY_BROKER_SOCKET:-/run/codeclarity-broker/broker.sock}" ]] ||
+			die "docker is not installed, and there is no devcontainer broker"
 		gh auth status >/dev/null 2>&1 || die "gh is not authenticated (run: gh auth login)"
 		[[ $ASSUME_YES -eq 1 ]] || { : </dev/tty; } 2>/dev/null || die "no terminal to ask on; use --yes"
 	fi
@@ -350,6 +356,11 @@ sync_develop() {
 	in_repo "$1" pull -q --ff-only origin develop
 }
 
+# Tidies go.mod and compiles every package; -o /dev/null so no binary lands in the repo.
+tidy_build() {
+	(cd "$ROOT/$1" && go mod tidy && go build -o /dev/null ./...) || die "$1: tidy/build failed"
+}
+
 bump_go_deps() {
 	local key="$1" attempt
 	local -a bumps
@@ -363,7 +374,7 @@ bump_go_deps() {
 		log "$key" "go get failed, retrying in 20s (sumdb may not know the new tag yet)"
 		sleep 20
 	done
-	(cd "$ROOT/$key" && go mod tidy && go build ./...) || die "$key: tidy/build failed"
+	tidy_build "$key"
 
 	if ! in_repo "$key" diff --quiet -- go.mod go.sum; then
 		in_repo "$key" commit -q -m "Update go dependencies" -- go.mod go.sum
@@ -375,6 +386,12 @@ bump_submodules() {
 	while read -r sub; do
 		in_repo "$key" add -- "$sub"
 	done < <(submodule_paths "$key")
+	# The root workspace resolves api and frontend, so a moved pointer needs a new root lockfile.
+	if [[ "$key" == . && -f "$ROOT/pnpm-lock.yaml" ]] && ! in_repo . diff --cached --quiet -- api frontend; then
+		log . "regenerate the root pnpm-lock.yaml"
+		bash "$ROOT/scripts/root-lockfile.sh" update || die ".: could not regenerate the root pnpm-lock.yaml"
+		in_repo . add -- pnpm-lock.yaml
+	fi
 	if ! in_repo "$key" diff --cached --quiet; then
 		log "$key" "commit submodule pointers"
 		in_repo "$key" commit -q -m "Update submodules"
@@ -491,7 +508,7 @@ confirm() {
 	[[ $ASSUME_YES -eq 1 ]] && return 0
 	{
 		printf '\n\033[1m%s: %s -> %s\033[0m\n' "$key" "$cur" "$tag"
-		in_repo "$key" log --oneline --no-decorate "$cur..HEAD" | head -20 | sed 's/^/  /'
+		in_repo "$key" log -20 --oneline --no-decorate "$cur..HEAD" | sed 's/^/  /'
 		[[ $# -gt 0 ]] && printf '  + %s\n' "$@"
 	} >&2
 	while :; do

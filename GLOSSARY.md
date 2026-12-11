@@ -34,6 +34,10 @@ _Avoid_: Activity log, user logs, event log
 A secret an organization's admin issues so a pipeline can act in that organization without a user's password; it has a scope and an expiry, can be revoked, and outlives the member who issued it.
 _Avoid_: API key, personal access token (it belongs to no person), integration token (that is a credential CodeClarity holds for GitHub, GitLab or ClickUp)
 
+**Sign-in**:
+One password login of a user and the tokens it hands out: a 15-minute access token, and a refresh token that works once and is replaced on every refresh. The browser holds both where no page script can read them, and accepts them only on requests from CodeClarity's own pages. All the refresh tokens of one sign-in form its family, which lasts 7 days from the login. Presenting a spent refresh token again ends the whole sign-in, so the web app lets only one tab refresh at a time and the other tabs use the sign-in it renewed. Signing out ends one sign-in, and the user's other tabs follow it. Changing the password ends all of the user's sign-ins and starts a fresh one for the caller; a password reset ends them all.
+_Avoid_: Session (except for the web app's local state), login (the act, not what it creates)
+
 **Error report**:
 A failure the web app sends to the server for operators to diagnose; it is not shown to users and is not part of the audit log.
 _Avoid_: Frontend log, client log
@@ -47,6 +51,10 @@ _Avoid_: Scan (except informally), job
 **Analyzer**:
 A named, ordered set of plugin stages that an analysis executes.
 _Avoid_: Pipeline, workflow
+
+**Package import**:
+The package follower's fetch of the packages an SBOM lists (their versions and licences) from their registry into the knowledge database, during an analysis. A plugin that depends on an SBOM starts only once that SBOM's package import is recorded as done.
+_Avoid_: Updating the DB (`updating_db` only shows an import is running), package data (that is what a knowledge source holds about a vulnerability)
 
 **Submission**:
 Handing an analysis to the platform to run. An analysis counts as submitted once it is recorded, even if the platform has not picked it up yet; it is then picked up later.
@@ -71,6 +79,44 @@ _Avoid_: Issue (that is the external tracker's item), task
 **Service level target**:
 The number of days an organization allows for resolving a ticket of a given severity, which sets the ticket's default due date.
 _Avoid_: SLA (informally fine), deadline
+
+**Exception**:
+A recorded decision that a vulnerability needs no remediation in one project or in every project of the organization, optionally for one package or installed version, with a kind (not affected, false positive or accepted risk), a statement, an author and an expiry. The vulnerability instances it matches are excepted: they leave counts, Fix next and remediations at once, without re-analysing, and stay visible on request. An ended exception is kept.
+_Avoid_: Suppression, ignore, waiver, allow-list, vulnerability policy (retired)
+
+**VEX document**:
+A project's statement, for its current analysis, of whether each vulnerability affects it and why not.
+_Avoid_: Advisory (that is the source's record of the vulnerability), SBOM (which lists components only)
+
+### Updates
+
+**Available update**:
+A published version of a top-level dependency newer than the one a project's current analysis resolves. It is a remediation as well only when it resolves vulnerability instances.
+_Avoid_: Remediation (for an update that resolves no vulnerability), outdated dependency, upgrade ticket
+
+**Minimum release age**:
+How many days a version must have been published before an update to it can be taken; two by default for an organization, which a project may override. Until then the update is too new; after it, the update is eligible. It does not apply to remediations.
+_Avoid_: Cooldown, delay
+
+**Update group**:
+A named set of packages an organization updates together, such as eslint and its plugins, chosen by package name patterns. A package belongs to at most one update group.
+_Avoid_: Related packages, bundle
+
+**Hold**:
+A recorded decision not to take an update of a package or update group, in one project or in every project of the organization, with a reason and optionally a link to an external issue. Its bound is the held version, the held major line, or a date; the hold lasts until a version beyond the bound is published, the date passes, or someone lifts it. An update group is held as a whole.
+_Avoid_: Blocked tag, ignore, won't fix (that is a ticket status), exception (that is about vulnerabilities, not updates)
+
+**Impact level**:
+How likely an available update is to change the product: low, review or high, from whether the dependency ships to production, the size of the version jump, and what the new version changes in licences, install scripts, transitive packages and vulnerabilities.
+_Avoid_: Risk score, breaking (which only says the major version changes)
+
+**Source changes**:
+What changed in a package's repository between the commits two of its versions were published from.
+_Avoid_: GitHub diff (the repository may be elsewhere), changelog (the author's summary of them)
+
+**Published changes**:
+What changed between two versions of a package as the registry serves them, which can include files the repository does not have.
+_Avoid_: Package diff, tarball diff
 
 ### Experiments
 
@@ -172,6 +218,10 @@ _Avoid_: CVE (when the identity may have none), vuln ID
 One knowledge source's claim that a canonical vulnerability affects a dependency version, kept whether or not that source is chosen for display.
 _Avoid_: Conflict, pair
 
+**All-versions match**:
+A source match resting on a record that says every version of the package is affected, with no version bounds, such as an OSV range from "0" that never closes or a CVE record whose default status is affected (ADR 0024).
+_Avoid_: Universal match, wildcard match
+
 **Source verdict**:
 What one knowledge source said about one vulnerability instance when it was checked: it matched, its record excludes the version, its record is retired, its record names another product, it has no package data (its record names no package, or no version range or version that can be read), it has no record, or it was stale or failed.
 _Avoid_: Reason, source comparison
@@ -184,12 +234,24 @@ _Avoid_: Veto, false positive (that is a judgement against ground truth)
 A vulnerability instance matched by sources of one source origin only, while no source of another origin holds package data for it. A source holds package data when its verdict is matched, version excluded, retired or names another product; no package data, no record and stale or failed say nothing about the package. Analyses without source verdicts are never labelled uncorroborated.
 _Avoid_: Match uncertain, possibly incorrect
 
+**Reachability verdict**:
+Whether a project's own code can call a vulnerable function of an affected dependency, directly or through other dependencies: reachable, not reachable or unknown. It labels a vulnerability instance and never removes it from the load.
+_Avoid_: Affected (version matching already decides that), exploitable (that also depends on configuration and input), false positive
+
+**Fix commit**:
+A commit in a dependency's repository that an advisory names as removing the vulnerability.
+_Avoid_: Patch, fix (that is the event ending an exposure in a project)
+
+**Vulnerable function**:
+A function in a dependency whose call can trigger a vulnerability, each one recorded with where it came from: taken from a fix commit, proposed by a language model, or curated. It need not be one the fix commit changed.
+_Avoid_: Changed function (a fix commit also changes tests and unrelated code), vulnerable symbol, patched function
+
 **Accuracy benchmark**:
 A fixed set of projects pinned to commits and to one knowledge dump, with an adjudicated verdict for every (canonical vulnerability, package, version), used to measure precision and recall.
 _Avoid_: Ground truth (that is its verdicts), test suite
 
 **Results gate**:
-The CI check that analyses fixture projects on the accuracy benchmark's pinned knowledge dump and fails when any finding the API shows appeared or disappeared against the **expected results** checked into the umbrella. It says that results changed, not whether they are right (ADR 0021).
+The CI check that analyses fixture projects on the accuracy benchmark's pinned knowledge dump and recorded registry rows, and fails when any finding the API shows appeared or disappeared against the **expected results** checked into the umbrella. It says that results changed, not whether they are right (ADR 0021).
 _Avoid_: Snapshot test, accuracy benchmark (that judges results against verdicts)
 
 **Winning source**:
@@ -215,3 +277,57 @@ _Avoid_: Snapshot (that is a dated restore), backup
 **Dump manifest**:
 The file next to a knowledge dump that records what it holds and the SHA-256 of every file a restore must verify.
 _Avoid_: Metadata, index
+
+### AI scans
+
+**AI scan**:
+One hunt by a language model for new vulnerabilities in a project's own code, over one target with one frozen scan configuration, which a user can steer as it runs.
+_Avoid_: AI analysis (an analysis runs an analyzer), lab, audit (that is the audit log), LLM scan
+
+**Pass**:
+One round of probes over the hypotheses an AI scan has chosen to iterate on; a scan repeats passes because a finding can appear in only one of them.
+_Avoid_: Iteration, run, attempt
+
+**Probe**:
+One model run within an AI scan, such as the triage of one slice, one try at one hypothesis, or the verification of one finding.
+_Avoid_: Call, request, query, job
+
+**Slice**:
+A part of an AI scan's target that one probe reads first, such as an entry point and the code it reaches.
+_Avoid_: Chunk, partition, shard
+
+**Attack focus**:
+The kind of vulnerability a probe or hypothesis is about, from a fixed catalog of bug classes, or none when it hunts for any.
+_Avoid_: Bug class, rule, check
+
+**Hypothesis**:
+A suspected vulnerability in one slice, with an attack focus and a reason, that can earn repeated probes.
+_Avoid_: Lead, candidate, suspicion (a finding is what a probe reports)
+
+**Guidance**:
+What a user tells an AI scan while it runs, attached to a slice, hypothesis or finding; unlike the scan configuration, it is not frozen at the start.
+_Avoid_: Hint, feedback, instruction
+
+**Scan configuration**:
+Everything that decides what an AI scan does, frozen when it starts: target, source state, model and endpoint, parameters, prompts, attack focus catalog and iteration limits.
+_Avoid_: Settings, profile, preset
+
+**Scan record**:
+Everything one AI scan recorded, in order and unaltered: its scan configuration, source state, every probe as sent and received, every user action and every result, enough to replay the scan and reach the same findings. It holds the project's source, so only organization ADMINs can download it, and it expires with its source archive after the retention period while the scan's findings and decisions stay.
+_Avoid_: Audit log (that is an organization's record of who did what), trace, transcript
+
+**Hosted endpoint consent**:
+An organization ADMIN's recorded agreement to send the organization's source code to a hosted model provider through one endpoint, given after a screen that says what is sent, to whom and for how long. It covers that endpoint's provider, model and base URL under one version of the consent text; changing any of them, or a material change to the text, needs it again. Withdrawing it disables the endpoint and stops its scans, but cannot recall code already sent.
+_Avoid_: Agreement, opt-in, acknowledgement
+
+**Source state**:
+The exact code an AI scan read: a commit, plus any diff on top of it.
+_Avoid_: Version, snapshot (that is a point in an experiment's grid)
+
+**AI scan finding**:
+One vulnerability an AI scan reports in a project's own code, at a file and line range, after merging, with the verifier's verdict. "Finding" is fine as the short form on AI scan pages.
+_Avoid_: Vulnerability instance (that is a known vulnerability in a dependency), issue, alert
+
+**Finding review**:
+A person's call on an AI scan finding: Unreviewed, Confirmed, False positive, Accepted risk until an expiry, or Fixed; each change keeps its author, time and statement, and a later scan's same finding takes the earlier review, except that one marked Fixed and found again goes back to Unreviewed.
+_Avoid_: Exception (that applies to vulnerability instances), triage, dismissal
