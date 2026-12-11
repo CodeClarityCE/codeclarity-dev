@@ -2,7 +2,7 @@
 6befa1ebf123c175f2e2ffdf28881061a719a84a:.cloud/env/.env.dev:generic-api-key:8
 .cloud/env/.env.dev:generic-api-key:8
 
-# The dev stack's SECRETS_ENCRYPTION_KEY for the api and service-ai-scan, a deliberate dev-only value.
+# The dev stack's SECRETS_ENCRYPTION_KEY for the services that open stored secrets, a deliberate dev-only value.
 10175bccadc326778f3556afe38d68fc8a5282c7:.cloud/env/.env.dev.secrets-key:generic-api-key:3
 .cloud/env/.env.dev.secrets-key:generic-api-key:3
 
