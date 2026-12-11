@@ -4,15 +4,17 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 
 ## Which repo
 
-This workspace is an umbrella repo whose code lives in four submodules, each a separate GitHub repo:
+This workspace is an umbrella repo whose code lives in submodules, each a separate GitHub repo:
 
-| Area                              | Repo                            |
-| --------------------------------- | ------------------------------- |
-| `api/`                            | `CodeClarityCE/api`             |
-| `frontend/`                       | `CodeClarityCE/frontend`        |
-| `backend/` (Go services, plugins) | `CodeClarityCE/backend`         |
-| `deployment/`                     | `CodeClarityCE/deployment`      |
-| Cross-cutting, dev env, tooling   | `CodeClarityCE/codeclarity-dev` |
+| Area                              | Repo                                                                     |
+| --------------------------------- | ------------------------------------------------------------------------ |
+| `api/`                            | `CodeClarityCE/api`                                                      |
+| `frontend/`                       | `CodeClarityCE/frontend`                                                 |
+| `backend/` (Go services, plugins) | `CodeClarityCE/backend`                                                  |
+| `deployment/`                     | `CodeClarityCE/deployment`                                               |
+| `clients/mcp/`                    | `CodeClarityCE/service-mcp`                                              |
+| `clients/github-action/`          | `CodeClarityCE/codeclarity-dev` (issues are off in `codeclarity-action`) |
+| Cross-cutting, dev env, tooling   | `CodeClarityCE/codeclarity-dev`                                          |
 
 - Work confined to one submodule: file it in that repo. Pass `-R CodeClarityCE/<repo>` to every `gh issue` command rather than relying on cwd inference.
 - Work spanning more than one area: file it in `codeclarity-dev`, and reference submodule issues as `CodeClarityCE/<repo>#<n>`.

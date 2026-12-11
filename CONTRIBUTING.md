@@ -120,19 +120,26 @@ Every part reloads on save inside its container: there is no need to restart con
 
 The API's Swagger UI is at <https://localhost/api/api_doc>. To write a new analysis plugin, start from an existing one: [`backend/plugins/license-finder`](https://github.com/CodeClarityCE/plugin-sca-license) is a compact example of a plugin that reads the SBOM and writes its own results. [docs/architecture.md](docs/architecture.md) explains how a plugin is called, and [GLOSSARY.md](GLOSSARY.md) the words the code uses.
 
+The clients in `clients/` are programs that call the API from outside the stack. `make up` does not start them and nothing reloads them; run them from their own directory:
+
+- `clients/mcp`: `pnpm install --ignore-workspace`, then `pnpm test` and `pnpm build`. Without `--ignore-workspace`, pnpm installs the umbrella's workspace (`api` and `frontend`) instead.
+- `clients/github-action`: `npm ci`, then `npm run ci-test`. Its sign-in test calls a running instance: the dev stack, unless `EMAIL`, `PASSWORD` and `DOMAIN` name another. `npm run package` rebuilds `dist/`, which is committed.
+
 ## Repositories and Submodules
 
 This repository (`codeclarity-dev`, the umbrella) holds the dev stack, the docs, the ADRs and the cross-repo CI. The code lives in other repositories, checked out here as git submodules:
 
-| Path                  | Repository                     | What it is                                                                     |
-| --------------------- | ------------------------------ | ------------------------------------------------------------------------------ |
-| `api`                 | `CodeClarityCE/api`            | NestJS API, and the migrations of every database                               |
-| `frontend`            | `CodeClarityCE/frontend`       | Vue web app                                                                    |
-| `deployment`          | `CodeClarityCE/deployment`     | Production Compose file and the operator guide                                 |
-| `backend`             | `CodeClarityCE/backend`        | The `codeclarity` CLI, and the Go repositories below as its own submodules     |
-| `backend/services/*`  | `CodeClarityCE/service-<name>` | Dispatcher, downloader, knowledge and other services                           |
-| `backend/plugins/*`   | `CodeClarityCE/plugin-<name>`  | Analysis plugins (SBOM builders, vulnerability finder, licence finder, CodeQL) |
-| `backend/utilities/*` | `CodeClarityCE/utility-<name>` | Shared Go libraries                                                            |
+| Path                    | Repository                         | What it is                                                                     |
+| ----------------------- | ---------------------------------- | ------------------------------------------------------------------------------ |
+| `api`                   | `CodeClarityCE/api`                | NestJS API, and the migrations of every database                               |
+| `frontend`              | `CodeClarityCE/frontend`           | Vue web app                                                                    |
+| `deployment`            | `CodeClarityCE/deployment`         | Production Compose file and the operator guide                                 |
+| `backend`               | `CodeClarityCE/backend`            | The `codeclarity` CLI, and the Go repositories below as its own submodules     |
+| `backend/services/*`    | `CodeClarityCE/service-<name>`     | Dispatcher, downloader, knowledge and other services                           |
+| `backend/plugins/*`     | `CodeClarityCE/plugin-<name>`      | Analysis plugins (SBOM builders, vulnerability finder, licence finder, CodeQL) |
+| `backend/utilities/*`   | `CodeClarityCE/utility-<name>`     | Shared Go libraries                                                            |
+| `clients/mcp`           | `CodeClarityCE/service-mcp`        | MCP server: an AI assistant reads an organization's results                    |
+| `clients/github-action` | `CodeClarityCE/codeclarity-action` | GitHub Action that runs an analysis from a workflow                            |
 
 Each submodule is a full repository with its own issues, CI, releases and history ([ADR 0020](docs/adr/0020-keep-submodules-and-test-same-named-branches-together.md)). A few things follow from that:
 

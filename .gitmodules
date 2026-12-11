@@ -10,6 +10,9 @@
 [submodule "deployment"]
 	path = deployment
 	url = https://github.com/CodeClarityCE/deployment.git
-[submodule "mcp"]
-	path = mcp
-	url = https://github.com/scadra/service-mcp.git
+[submodule "clients/mcp"]
+	path = clients/mcp
+	url = https://github.com/CodeClarityCE/service-mcp.git
+[submodule "clients/github-action"]
+	path = clients/github-action
+	url = https://github.com/CodeClarityCE/codeclarity-action.git
