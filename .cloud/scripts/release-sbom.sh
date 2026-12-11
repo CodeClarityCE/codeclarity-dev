@@ -25,7 +25,7 @@ VERSION=$2
 OUT=$3
 SBOM_REQUIRED=${SBOM_REQUIRED:-pkg:npm/%40nestjs/core@ pkg:npm/vue@}
 # Keep in sync with real-stack/cli-journey.sh and CodeClarityCE/.github go-checks.yml.
-GO_IMAGE=golang:1.27.4@sha256:5e8afd493a7124a8586e134d9b532731161d4b9becf9dee5a5956b107426f93d
+GO_IMAGE=golang:1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
