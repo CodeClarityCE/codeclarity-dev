@@ -31,6 +31,7 @@ The devcontainer has its own private Docker daemon and stack, separate from the 
 - **Frontend**: Vue.js 3 + TypeScript + Tailwind CSS + Reka UI (port 443)
 - **API**: NestJS + TypeScript + TypeORM
 - **Backend**: Go microservices + Bun ORM
+- **Clients** (`clients/`): `mcp` (MCP server, pnpm) and `github-action` (npm), which call the API from outside the stack. No Compose service, and not in `scripts/release-all.sh`: move their pointers by PR. In `clients/mcp`, install with `pnpm install --ignore-workspace`
 - **Databases**: PostgreSQL with 4 databases: `codeclarity` (app data), `knowledge` (vuln data), `config` (one row of knowledge source watermarks: `nvd_last`, `gcve_last`, `osv_last`, `kev_last`), `plugins` (plugin metadata). API migrations own the schema of all four.
 - **Message Queue**: RabbitMQ for async task processing
 - **Go module paths**: `github.com/CodeClarityCE/plugin-*`, `github.com/CodeClarityCE/utility-types`

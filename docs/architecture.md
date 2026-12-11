@@ -44,6 +44,9 @@ reading the code for the first time; the decisions in [`docs/adr/`](adr/README.m
   plugin stages; the Default Analyzer is the one every instance starts with.
 - **Utilities** (`backend/utilities/`, Go): libraries shared by services and plugins (database and RabbitMQ helpers,
   shared types, semver parsing, the plugin boilerplate).
+- **Clients** (`clients/`, TypeScript): programs that use CodeClarity from outside, only through the API. `mcp` is an
+  MCP server an AI assistant starts to read an organization's results; `github-action` runs an analysis from a GitHub
+  workflow. They are not part of the stack.
 - **PostgreSQL**, behind pgbouncer: `codeclarity` (app data and results), `knowledge` (vulnerability and package
   data), `config` (the source watermarks of the knowledge update) and `plugins` (what each plugin needs and
   produces). Pool sizes: [database-pooling.md](database-pooling.md).
