@@ -12,6 +12,7 @@ paths:
 - **knowledge** - Manages vulnerability databases (NVD, OSV, EPSS, CWE, GCVE, CISA KEV)
 - **notifier** - Handles notifications
 - **packageFollower** - Tracks package updates
+- **ai-scan** - Runs AI scans (preview); a worker plus a no-network tools container per replica
 
 ## Analysis Plugins (`backend/plugins/`)
 

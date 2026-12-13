@@ -36,11 +36,17 @@ reading the code for the first time; the decisions in [`docs/adr/`](adr/README.m
     names. The plugins that depend on an SBOM wait for this **package import**
     ([ADR 0023](adr/0023-sbom-dependents-wait-for-the-package-import.md)).
   - `scheduler` starts scheduled analyses; `notifier` sends notifications.
+  - `ai-scan` runs **AI scans** (preview) one step at a time over the `ai_scan_steps` queue. Each replica is a
+    pair of containers from one image: the worker, and a tools container with no network that reads the scan's
+    source read-only.
 - **Plugins** (`backend/plugins/`, Go): each one does one stage of an analysis, such as building the SBOM of an npm
   or PHP project, finding vulnerabilities, finding licences, or running CodeQL. An **analyzer** is an ordered set of
   plugin stages; the Default Analyzer is the one every instance starts with.
 - **Utilities** (`backend/utilities/`, Go): libraries shared by services and plugins (database and RabbitMQ helpers,
   shared types, semver parsing, the plugin boilerplate).
+- **Clients** (`clients/`, TypeScript): programs that use CodeClarity from outside, only through the API. `mcp` is an
+  MCP server an AI assistant starts to read an organization's results; `github-action` runs an analysis from a GitHub
+  workflow. They are not part of the stack.
 - **PostgreSQL**, behind pgbouncer: `codeclarity` (app data and results), `knowledge` (vulnerability and package
   data), `config` (the source watermarks of the knowledge update) and `plugins` (what each plugin needs and
   produces). Pool sizes: [database-pooling.md](database-pooling.md).

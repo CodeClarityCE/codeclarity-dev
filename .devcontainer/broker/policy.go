@@ -63,16 +63,19 @@ var (
 	allowedTopLevel = set("name", "services", "networks", "volumes")
 	allowedService  = set("build", "command", "container_name", "depends_on", "deploy",
 		"entrypoint", "env_file", "environment", "extra_hosts", "healthcheck", "image",
-		"networks", "platform", "ports", "restart", "shm_size", "volumes")
+		"networks", "platform", "ports", "restart", "shm_size", "volumes",
+		// Hardening keys: each only narrows what a container may do (see hardening).
+		"network_mode", "read_only", "cap_drop", "security_opt", "user")
 	allowedAlloy = set("command", "container_name", "depends_on", "deploy", "entrypoint",
 		"image", "networks", "ports", "restart", "volumes")
 	allowedBuild     = set("args", "context", "dockerfile", "target")
 	allowedDeploy    = set("replicas", "resources")
 	allowedResources = set("limits", "reservations")
-	allowedLimit     = set("cpus", "memory")
+	allowedLimit     = set("cpus", "memory", "pids")
 	allowedNetwork   = set("name", "ipam")
 	allowedVolume    = set("name", "external")
-	allowedMount     = set("type", "source", "target", "read_only", "bind", "volume")
+	allowedMount     = set("type", "source", "target", "read_only", "bind", "volume", "tmpfs")
+	allowedTmpfsOpt  = set("size", "mode")
 	allowedBindOpt   = set("create_host_path")
 )
 
@@ -140,6 +143,7 @@ func (c *checker) service(name string, s map[string]any) {
 		c.unknownKeys(name, "", s, allowedService)
 	}
 
+	c.hardening(name, s)
 	if build, ok := s["build"]; ok {
 		c.build(name, build)
 	}
@@ -148,6 +152,19 @@ func (c *checker) service(name string, s map[string]any) {
 	}
 	for _, raw := range asSlice(s["volumes"]) {
 		c.mount(name, asMap(raw), isAlloy)
+	}
+}
+
+// hardening lets the hardening keys through only with values that take access away:
+// no network at all, and no-new-privileges as the only security option.
+func (c *checker) hardening(service string, s map[string]any) {
+	if v, ok := s["network_mode"]; ok && v != "none" {
+		c.reject(service, "network_mode", v)
+	}
+	for _, opt := range asSlice(s["security_opt"]) {
+		if opt != "no-new-privileges:true" && opt != "no-new-privileges" {
+			c.reject(service, "security_opt", opt)
+		}
 	}
 }
 
@@ -222,6 +239,7 @@ func (c *checker) mount(service string, m map[string]any, isAlloy bool) {
 	switch m["type"] {
 	case "volume":
 	case "tmpfs":
+		c.unknownKeys(service, "volumes.tmpfs", asMap(m["tmpfs"]), allowedTmpfsOpt)
 	case "bind":
 		c.unknownKeys(service, "volumes.bind", asMap(m["bind"]), allowedBindOpt)
 		src, _ := m["source"].(string)

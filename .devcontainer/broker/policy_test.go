@@ -113,6 +113,13 @@ func TestRejects(t *testing.T) {
 		{"security_opt", "security_opt", func(c map[string]any, _ string) { svc(c, "api")["security_opt"] = []any{"seccomp=unconfined"} }},
 		{"pid host", "pid", func(c map[string]any, _ string) { svc(c, "api")["pid"] = "host" }},
 		{"network host", "network_mode", func(c map[string]any, _ string) { svc(c, "api")["network_mode"] = "host" }},
+		{"network of another container", "network_mode", func(c map[string]any, _ string) { svc(c, "api")["network_mode"] = "service:db" }},
+		{"security_opt beside no-new-privileges", "security_opt", func(c map[string]any, _ string) {
+			svc(c, "api")["security_opt"] = []any{"no-new-privileges:true", "apparmor=unconfined"}
+		}},
+		{"tmpfs option", "volumes.tmpfs.exec", func(c map[string]any, _ string) {
+			svc(c, "api")["volumes"] = []any{map[string]any{"type": "tmpfs", "target": "/tmp", "tmpfs": map[string]any{"exec": true}}}
+		}},
 		{"devices", "devices", func(c map[string]any, _ string) { svc(c, "api")["devices"] = []any{"/dev/kmsg"} }},
 		{"volumes_from", "volumes_from", func(c map[string]any, _ string) { svc(c, "api")["volumes_from"] = []any{"alloy"} }},
 		{"unknown future key", "new_escape_hatch", func(c map[string]any, _ string) { svc(c, "api")["new_escape_hatch"] = true }},
@@ -326,6 +333,32 @@ func TestAcceptsTheMigrateJob(t *testing.T) {
 	}
 	svc(cfg, "api")["depends_on"] = map[string]any{"migrate": completed}
 	cfg["volumes"].(map[string]any)["api_node_modules"] = map[string]any{"name": "codeclarity-dev_api_node_modules"}
+	if found := run(t, cfg, repo); len(found) != 0 {
+		t.Fatalf("expected no violations, got %v", found)
+	}
+}
+
+// The AI scan tools container: no network, read-only, no capabilities, its source read-only.
+func TestAcceptsTheAiScanToolsContainer(t *testing.T) {
+	cfg, repo := goodConfig(t)
+	cfg["services"].(map[string]any)["ai-scan-tools-1"] = map[string]any{
+		"image":        "codeclarityce/service-ai-scan-dev:latest",
+		"restart":      "always",
+		"command":      []any{"service-ai-scan", "tools-server"},
+		"user":         "1000:1000",
+		"network_mode": "none",
+		"read_only":    true,
+		"cap_drop":     []any{"ALL"},
+		"security_opt": []any{"no-new-privileges:true"},
+		"volumes": []any{
+			map[string]any{"type": "volume", "source": "ai-scan-scratch-1", "target": "/scratch", "read_only": true, "volume": map[string]any{}},
+			map[string]any{"type": "volume", "source": "ai-scan-socket-1", "target": "/run/ai-scan-tools", "volume": map[string]any{}},
+			map[string]any{"type": "tmpfs", "target": "/tmp"},
+		},
+		"deploy": map[string]any{"resources": map[string]any{"limits": map[string]any{"cpus": 2.0, "memory": "2147483648", "pids": 256}}},
+	}
+	cfg["volumes"].(map[string]any)["ai-scan-scratch-1"] = map[string]any{"name": "codeclarity-dev_ai-scan-scratch-1"}
+	cfg["volumes"].(map[string]any)["ai-scan-socket-1"] = map[string]any{"name": "codeclarity-dev_ai-scan-socket-1"}
 	if found := run(t, cfg, repo); len(found) != 0 {
 		t.Fatalf("expected no violations, got %v", found)
 	}

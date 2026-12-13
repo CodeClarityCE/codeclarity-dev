@@ -45,7 +45,7 @@ registry_with_every_image() {
 	: >"$STUB_IMAGE_DIGESTS"
 	for ref in codeclarityce/api codeclarityce/frontend codeclarityce/service-dispatcher \
 		codeclarityce/service-downloader codeclarityce/service-package-follower \
-		codeclarityce/service-scheduler codeclarityce/service-notifier codeclarityce/service-knowledge \
+		codeclarityce/service-scheduler codeclarityce/service-ai-scan codeclarityce/service-notifier codeclarityce/service-knowledge \
 		codeclarityce/plugin-js-sbom codeclarityce/plugin-license-finder codeclarityce/plugin-vuln-finder \
 		codeclarityce/plugin-php-sbom codeclarityce/plugin-codeql "$KNOWLEDGE_DUMP"; do
 		echo "$ref $(digest_of "$ref")" >>"$STUB_IMAGE_DIGESTS"
