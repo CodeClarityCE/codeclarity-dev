@@ -13,7 +13,7 @@
 
 CodeClarity is an open-source, self-hosted **software composition analysis (SCA)** platform. It builds the SBOM of your projects, finds their vulnerable dependencies and checks their licenses, without your code ever leaving your servers: a self-hosted alternative to Snyk, Black Duck and Aikido.
 
-**[Install](#install)** · **[Documentation](https://doc.codeclarity.io)** · **[Website](https://www.codeclarity.io)** · **[Contributing](CONTRIBUTING.md)** · **[Security](https://github.com/CodeClarityCE/codeclarity-dev/security/policy)** · **[Discord](https://discord.gg/5m6qrxrVzc)**
+**[Install](#install)** · **[Documentation](https://www.codeclarity.io/docs/intro)** · **[Website](https://www.codeclarity.io)** · **[Contributing](CONTRIBUTING.md)** · **[Security](https://github.com/CodeClarityCE/codeclarity-dev/security/policy)** · **[Discord](https://discord.gg/5m6qrxrVzc)**
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/assets/overview-dark.png">
@@ -83,7 +83,7 @@ A Vue web app and a NestJS API sit in front of Go services that talk over Rabbit
 
 ## Documentation
 
-- [User documentation](https://doc.codeclarity.io): using the platform
+- [User documentation](https://www.codeclarity.io/docs/intro): using the platform
 - [Deployment guide](https://github.com/CodeClarityCE/deployment#readme): installing and running an instance
 - [Development guide](CONTRIBUTING.md) and [project docs](docs/README.md): architecture, decisions and internals
 - [Glossary](GLOSSARY.md): the words the project uses, and what they mean
