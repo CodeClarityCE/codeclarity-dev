@@ -35,4 +35,6 @@ jobs:
 
       - name: Print Output
         id: output
-        run: echo "${{ steps.codeclarity-action.outputs.vulnerabilities }}"
+        env:
+          VULNERABILITIES: ${{ steps.codeclarity-action.outputs.vulnerabilities }}
+        run: echo "$VULNERABILITIES"
