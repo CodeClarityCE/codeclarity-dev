@@ -32,3 +32,4 @@ Each record states one decision, the context that led to it, the options conside
 | [0026](0026-update-work-is-tracked-with-holds-not-tickets.md)                              | Update work is tracked with holds, not tickets                                                      |
 | [0027](0027-top-level-package-versions-refresh-daily-apart-from-analyses.md)               | Top-level package versions refresh daily, apart from analyses                                       |
 | [0028](0028-exceptions-replace-vulnerability-policies-and-apply-at-read-time.md)           | Exceptions replace vulnerability policies and apply at read time                                    |
+| [0029](0029-the-mcp-server-is-a-read-only-client-of-the-api.md)                            | The MCP server is a read-only client of the API, run by the assistant's host                        |

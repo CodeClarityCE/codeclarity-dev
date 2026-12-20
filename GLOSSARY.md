@@ -34,6 +34,10 @@ _Avoid_: Activity log, user logs, event log
 A secret an organization's admin issues so a pipeline can act in that organization without a user's password; it has a scope and an expiry, can be revoked, and outlives the member who issued it.
 _Avoid_: API key, personal access token (it belongs to no person), integration token (that is a credential CodeClarity holds for GitHub, GitLab or ClickUp)
 
+**MCP server**:
+The program an AI assistant's host starts to read one organization's results through the API, with an Organization token of scope `read`; it only reads, and is not part of an instance.
+_Avoid_: AI integration, assistant plugin (it is not a plugin of an instance)
+
 **Sign-in**:
 One password login of a user and the tokens it hands out: a 15-minute access token, and a refresh token that works once and is replaced on every refresh. The browser holds both where no page script can read them, and accepts them only on requests from CodeClarity's own pages. All the refresh tokens of one sign-in form its family, which lasts 7 days from the login. Presenting a spent refresh token again ends the whole sign-in, so the web app lets only one tab refresh at a time and the other tabs use the sign-in it renewed. Signing out ends one sign-in, and the user's other tabs follow it. Changing the password ends all of the user's sign-ins and starts a fresh one for the caller; a password reset ends them all.
 _Avoid_: Session (except for the web app's local state), login (the act, not what it creates)
