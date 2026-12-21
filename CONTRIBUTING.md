@@ -123,7 +123,7 @@ The API's Swagger UI is at <https://localhost/api/api_doc>. To write a new analy
 The clients in `clients/` are programs that call the API from outside the stack. `make up` does not start them and nothing reloads them; run them from their own directory:
 
 - `clients/mcp`: `pnpm install --ignore-workspace`, then `pnpm test` and `pnpm build`. Without `--ignore-workspace`, pnpm installs the umbrella's workspace (`api` and `frontend`) instead.
-- `clients/github-action`: `npm ci`, then `npm run ci-test`. Its sign-in test calls a running instance: the dev stack, unless `EMAIL`, `PASSWORD` and `DOMAIN` name another. `npm run package` rebuilds `dist/`, which is committed.
+- `clients/github-action`: `npm ci`, then `npm run ci-test`. The tests stub the API, so they need no running instance. `npm run package` rebuilds `dist/`, which is committed.
 
 ## Repositories and Submodules
 

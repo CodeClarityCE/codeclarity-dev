@@ -1,6 +1,6 @@
 # CodeClarity documentation
 
-Documentation for people working on CodeClarity. To use CodeClarity, see the [user documentation](https://doc.codeclarity.io); to install it, the [deployment guide](https://github.com/CodeClarityCE/deployment#readme).
+Documentation for people working on CodeClarity. To use CodeClarity, see the [user documentation](https://www.codeclarity.io/docs/intro); to install it, the [deployment guide](https://github.com/CodeClarityCE/deployment#readme).
 
 ## Contributors
 

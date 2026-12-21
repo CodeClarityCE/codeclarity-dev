@@ -71,6 +71,7 @@ test_an_empty_volume_gets_every_secret_each_service_reads() {
 		knowledge-restore/env knowledge-restore/ca.crt \
 		migrate/.env.prod migrate/ca.crt \
 		api/.env.prod api/ca.crt api-jwt/private.pem api-jwt/public.pem api-secrets-key/key ai-scan/env ai-scan/ca.crt \
+		downloader/env downloader/ca.crt \
 		service/env service/ca.crt follower/env follower/ca.crt plugin/env plugin/ca.crt knowledge/env knowledge/ca.crt \
 		grafana/admin_password grafana/cc_exporter_password grafana/ca.crt \
 		exporter/cc_exporter_password exporter/ca.crt; do
@@ -255,23 +256,27 @@ test_rabbitmq_imports_its_user_vhost_and_dead_letter_topology() {
 	check "RabbitMQ imports its user, vhost and dead-letter topology, stable across runs" $result
 }
 
-test_the_secrets_encryption_key_reaches_only_its_two_views() {
+test_the_secrets_encryption_key_reaches_only_its_views() {
 	: >"$work/out"
 	s="$work/fresh"
 	result=ok
 	key=$(cat "$s/api-secrets-key/key")
 	printf '%s' "$key" | grep -Eqx '[0-9a-f]{64}' || result=bad
-	[ "$(env_value "$s/ai-scan/env" SECRETS_ENCRYPTION_KEY)" = "$key" ] || result=bad
+	for view in ai-scan downloader; do
+		[ "$(env_value "$s/$view/env" SECRETS_ENCRYPTION_KEY)" = "$key" ] || result=bad
+		[ "$(env_value "$s/$view/env" PG_DB_PASSWORD)" = "$(env_value "$s/service/env" PG_DB_PASSWORD)" ] || result=bad
+		[ "$(env_value "$s/$view/env" AMQP_PASSWORD)" = "$(env_value "$s/service/env" AMQP_PASSWORD)" ] || result=bad
+	done
 	[ "$(stat -c %a "$s/api-secrets-key/key")" = 444 ] || result=bad
 	# Other jobs share the API's env view, and every Go service shares the service view.
 	for f in "$s"/*/env "$s"/*/.env.prod; do
-		[ "$f" = "$s/ai-scan/env" ] && continue
+		case $f in "$s/ai-scan/env" | "$s/downloader/env") continue ;; esac
 		grep -q SECRETS_ENCRYPTION_KEY "$f" && {
 			echo "$f holds the key" >>"$work/out"
 			result=bad
 		}
 	done
-	check "the secrets encryption key reaches only the API key view and the ai-scan view" $result
+	check "the secrets encryption key reaches only the API key, ai-scan and downloader views" $result
 }
 
 test_a_failed_generation_leaves_no_partial_secret() {
@@ -303,7 +308,7 @@ test_the_jwt_keys_are_a_pair
 test_postgres_owns_its_key_and_only_it_can_read_it
 test_rabbitmq_owns_its_key_and_only_it_can_read_it
 test_rabbitmq_imports_its_user_vhost_and_dead_letter_topology
-test_the_secrets_encryption_key_reaches_only_its_two_views
+test_the_secrets_encryption_key_reaches_only_its_views
 test_a_failed_generation_leaves_no_partial_secret
 
 echo "$passed passed, $failed failed"
