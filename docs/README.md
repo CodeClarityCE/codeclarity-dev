@@ -4,7 +4,7 @@ Documentation for people working on CodeClarity. To use CodeClarity, see the [us
 
 ## Contributors
 
-Start with the [development guide](../CONTRIBUTING.md), which sets up the stack and explains how a change gets merged.
+Start with the [development guide](https://www.codeclarity.io/development/), which sets up the stack and explains how a change gets merged.
 
 - [Architecture overview](architecture.md): the parts, and how a request becomes an analysis
 - [Glossary](../GLOSSARY.md): the words the project uses, and the ones it avoids

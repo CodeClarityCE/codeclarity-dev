@@ -42,14 +42,15 @@ The devcontainer has its own private Docker daemon and stack, separate from the 
 
 ## Testing
 
-- **Frontend**: `cd frontend && pnpm test:unit` (Vitest) / `pnpm test:e2e` (Playwright)
-- **API**: `cd api && pnpm test` (Jest) / `pnpm test:e2e`
+- **Run api and frontend scripts from the repo root** with `pnpm --filter ./api <script>` (or `./frontend`), never `cd api && pnpm <script>`: inside those folders the empty `pnpm-workspace.yaml` mount points make pnpm install without the root policy (#567)
+- **Frontend**: `pnpm --filter ./frontend test:unit` (Vitest) / `pnpm --filter ./frontend test:e2e` (Playwright, builds and previews the app itself)
+- **API**: `pnpm --filter ./api test` (Jest) / `pnpm --filter ./api test:e2e`
 - **Backend plugins**: `cd backend/plugins/<name> && go test ./tests/`
 - **Results gate** (ADR 0021): CI fails when a fixture's vulnerabilities, SBOM entries or licences differ from `scripts/results-gate/expected/`; after an intended change, `sh scripts/results-gate/gate.sh update <recorded run>` rewrites them. It runs on recorded registry rows, refreshed with `gate.sh record` (see `scripts/results-gate/README.md`)
 - **Release script** (`scripts/`): `bats scripts/tests` (bats tests with `gh` stubbed and local git remotes; CI runs them in the pinned `bats/bats` image)
 - **API fuzz (nightly)**: `.github/workflows/api-fuzz.yml` runs pinned Schemathesis against the trimmed real stack per auth provider (`scripts/api-fuzz/README.md`); a 5xx or schema break opens a `ci-failure` issue, and each fixed case becomes a test in `api/test/integration/api-fuzz-regressions.integration.e2e-spec.ts`
 - **Monkey runs (nightly)**: `.github/workflows/monkey.yml` runs the golden journeys for data, then seeded random interactions on each golden-journey page (`frontend/e2e/real-stack/monkey.journey.mts`, `scripts/monkey/README.md`); an uncaught error, error report or 5xx opens a `ci-failure` issue with the seed and traces, and each fixed case becomes an entry in `MONKEY_REGRESSIONS`
-- **Linting**: `cd frontend && pnpm lint` / `cd api && pnpm lint`
+- **Linting**: `pnpm --filter ./frontend lint` / `pnpm --filter ./api lint`
 - **Formatting (root)**: root CI's `prettier` job checks every tracked Markdown, YAML and JSON file outside the submodules (`.prettierignore` skips tool-written ones) with the Prettier root `package.json` pins; fix with `node_modules/.bin/prettier --write <files>`, or check as CI does with `git ls-files -z '*.md' '*.yml' '*.yaml' '*.json' | xargs -0 sh .cloud/scripts/prettier-check.sh`
 - **Fresh install (dev)**: `.cloud/scripts/tests/fresh-install/dev.sh` runs `make up` twice on an empty Docker daemon, logs in as the dev account and runs the Default Analyzer on an uploaded npm project; CI only (`fresh-install-dev` job), never against a stack you use
 

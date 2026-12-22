@@ -66,7 +66,7 @@ make hooks
 make up
 ```
 
-Then open <https://localhost> and log in with the dev account. Every part reloads on save. The [development guide](CONTRIBUTING.md) has the rest: the dev account, make commands, repositories, tests and pull requests.
+Then open <https://localhost> and log in with the dev account. Every part reloads on save. The [development guide](https://www.codeclarity.io/development/) has the rest: the dev account, make commands, repositories, tests and pull requests.
 
 ## How it works
 
@@ -85,7 +85,7 @@ A Vue web app and a NestJS API sit in front of Go services that talk over Rabbit
 
 - [User documentation](https://www.codeclarity.io/docs/intro): using the platform
 - [Deployment guide](https://github.com/CodeClarityCE/deployment#readme): installing and running an instance
-- [Development guide](CONTRIBUTING.md) and [project docs](docs/README.md): architecture, decisions and internals
+- [Development guide](https://www.codeclarity.io/development/) and [project docs](docs/README.md): architecture, decisions and internals
 - [Glossary](GLOSSARY.md): the words the project uses, and what they mean
 
 ## Community and support
