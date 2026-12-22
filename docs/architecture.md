@@ -53,7 +53,7 @@ reading the code for the first time; the decisions in [`docs/adr/`](adr/README.m
 - **RabbitMQ**: the queues between the API, the dispatcher, the downloader and the plugins.
 
 Every part is its own repository, checked out here as a submodule; see
-[CONTRIBUTING.md](../CONTRIBUTING.md#repositories-and-submodules).
+[Repositories and branches](https://www.codeclarity.io/development/repositories).
 
 ## From a request to an analysis
 

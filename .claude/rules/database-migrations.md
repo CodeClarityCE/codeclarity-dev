@@ -38,6 +38,6 @@ At beta 1 every alpha migration of each database was squashed into one baseline 
 ## Migration Workflow
 
 1. Modify TypeORM entities in `api/src/`
-2. Generate: `cd api && pnpm migration:generate src/migrations/MigrationName`
+2. Generate, from the repo root: `pnpm --filter ./api migration:generate src/migrations/MigrationName` (the path is relative to `api/`)
 3. Migrations go into `api/src/migrations/`
 4. Apply it with `make migrate` (or `make migrate-<db>`)
