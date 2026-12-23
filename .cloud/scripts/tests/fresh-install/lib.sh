@@ -36,8 +36,21 @@ report() {
 	done
 }
 
-# Prints the logs of every service that is neither running (and healthy, if it has a check) nor exited 0.
+# Prints every socket and container on the stack's HTTP and HTTPS ports, to name what holds one
+# when Docker cannot publish it. Only root sees the processes of other users.
+port_holders() {
+	http_port=${HTTP_PORT:-80} https_port=${HTTPS_PORT:-443}
+	socket_filter="( sport = :$http_port or sport = :$https_port )"
+	echo "--- sockets on ports $http_port and $https_port"
+	sudo -n ss -anptu "$socket_filter" 2>/dev/null || ss -anptu "$socket_filter" || true
+	echo "--- containers publishing ports $http_port and $https_port"
+	docker ps --filter "publish=$http_port" --filter "publish=$https_port" --format '{{.Names}} {{.Ports}}' || true
+}
+
+# Prints what holds the stack's ports, then the logs of every service that is neither running
+# (and healthy, if it has a check) nor exited 0.
 report_unsettled() {
+	port_holders
 	compose ps -a || true
 	compose ps -a --format '{{.Service}} {{.State}} {{.Health}} {{.ExitCode}}' 2>/dev/null |
 		while read -r service state health code; do

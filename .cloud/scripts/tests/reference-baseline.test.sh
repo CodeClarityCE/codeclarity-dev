@@ -1,5 +1,6 @@
 #!/bin/sh
-# Tests the reference-machine baseline's summary and thresholds on fixture samples; run mode is CI only.
+# Tests the reference-machine baseline's summary and thresholds on fixture samples, and what it
+# reports when the stack does not start; the rest of run mode is CI only.
 # Usage: sh .cloud/scripts/tests/reference-baseline.test.sh
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../../.." && pwd)
@@ -181,6 +182,26 @@ fi
 check "the upload tarball has package.json and package-lock.json by their real names" \
 	"$([ "$listing" = "package-lock.json package.json " ] && echo ok || echo bad)"
 [ "$listing" = "package-lock.json package.json " ] || echo "     got: $listing"
+
+# run, with a docker whose stack does not start and an ss that names what holds the port.
+mkdir -p "$work/bin" "$work/deployment"
+echo '{"version":"v0.0.0-test"}' >"$work/deployment/config.json"
+cat >"$work/bin/docker" <<'EOF'
+#!/bin/sh
+case "$*" in
+*" config --format json") echo '{"services":{"frontend":{"image":"frontend:test"}}}' ;;
+"image inspect "*) echo arm64 ;;
+*" up -d frontend") exit 1 ;;
+esac
+EOF
+printf '#!/bin/sh\nexit 1\n' >"$work/bin/sudo"
+printf '#!/bin/sh\necho "LISTEN 0.0.0.0:443 port-holder"\n' >"$work/bin/ss"
+chmod +x "$work/bin/docker" "$work/bin/sudo" "$work/bin/ss"
+result=ok
+PATH="$work/bin:$PATH" DEPLOYMENT_DIR="$work/deployment" sh "$script" run "$work/unstarted" >"$work/run.out" 2>&1 && result=bad
+grep -q "port-holder" "$work/run.out" || result=bad
+check "a stack that does not start fails the run and reports what holds its ports" $result
+[ "$result" = ok ] || sed 's/^/     /' "$work/run.out"
 
 echo "$passed passed, $failed failed"
 [ "$failed" -eq 0 ]

@@ -348,7 +348,10 @@ run() {
 		if [ "$arch" != arm64 ]; then echo "::error::reference-baseline: $service has no arm64 image ($image: $arch)" >&2; fi
 	done <"$work/services.txt"
 	# shellcheck disable=SC2046 # the service names, one per word
-	compose up -d $(awk '$3 != "missing" { print $1 }' "$work/arch.txt")
+	compose up -d $(awk '$3 != "missing" { print $1 }' "$work/arch.txt") || {
+		report_unsettled >&2
+		exit 1
+	}
 
 	ready=0
 	deadline=$(($(date +%s) + WAIT_SECONDS))
