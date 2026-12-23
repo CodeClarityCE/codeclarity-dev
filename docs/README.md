@@ -6,7 +6,7 @@ Documentation for people working on CodeClarity. To use CodeClarity, see the [us
 
 Start with the [development guide](https://www.codeclarity.io/development/), which sets up the stack and explains how a change gets merged.
 
-- [Architecture overview](architecture.md): the parts, and how a request becomes an analysis
+- [Architecture](https://www.codeclarity.io/development/architecture): the parts, and how a request becomes an analysis
 - [Glossary](../GLOSSARY.md): the words the project uses, and the ones it avoids
 - [Knowledge dump](knowledge-dump.md): how the vulnerability data is updated, dumped and restored
 - [Restart recovery](restart-recovery.md): how analyses survive a restart or crash, and the dispatcher's reaper
