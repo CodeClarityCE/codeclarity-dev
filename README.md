@@ -70,7 +70,7 @@ Then open <https://localhost> and log in with the dev account. Every part reload
 
 ## How it works
 
-A Vue web app and a NestJS API sit in front of Go services that talk over RabbitMQ. When you start an analysis, the dispatcher sends the project through the plugins of its analyzer (SBOM, vulnerabilities, licenses, CodeQL), and each plugin writes its results to PostgreSQL. A knowledge database holds the vulnerability, package and license data, kept current from its sources. See [docs/architecture.md](docs/architecture.md).
+A Vue web app and a NestJS API sit in front of Go services that talk over RabbitMQ. When you start an analysis, the dispatcher sends the project through the plugins of its analyzer (SBOM, vulnerabilities, licenses, CodeQL), and each plugin writes its results to PostgreSQL. A knowledge database holds the vulnerability, package and license data, kept current from its sources. See [Architecture](https://www.codeclarity.io/development/architecture).
 
 ## How it compares
 
