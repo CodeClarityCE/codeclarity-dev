@@ -15,6 +15,7 @@ build: ## Builds the Docker images
 	@if [ -S $(BROKER_SOCKET) ]; then $(BROKER) build $(SERVICE); else cd .cloud/scripts && sh build.sh; fi
 
 up: ## Sets up and starts the dev stack; its setup jobs skip work already done
+	@sh .cloud/scripts/remove-empty-workspace-files.sh
 	@if [ -S $(BROKER_SOCKET) ]; then $(BROKER) up $(SERVICE); else cd .cloud/scripts && sh up.sh; fi
 
 down: ## Stops the Docker images

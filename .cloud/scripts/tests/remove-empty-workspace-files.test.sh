@@ -73,6 +73,29 @@ remove || result=bad
 if [ ! -f "$repo/api/pnpm-workspace.yaml" ] || [ ! -f "$repo/frontend/pnpm-workspace.yaml" ]; then result=bad; fi
 check "the files stay while the stack still mounts over them" $result
 
+# A socket file, so make takes the broker path.
+socket="$work/broker.sock"
+python3 -c 'import socket, sys; socket.socket(socket.AF_UNIX).bind(sys.argv[1])' "$socket"
+for path in host broker; do
+	packages_mounting_at /pnpm-workspace.yaml
+	: >"$STUB_DOCKER_LOG"
+	: >"$STUB_BROKER_LOG"
+	if [ "$path" = broker ]; then
+		set -- BROKER_SOCKET="$socket" BROKER="sh $here/stubs/broker"
+	else
+		set -- BROKER_SOCKET="$work/no-socket"
+	fi
+	result=ok
+	make --no-print-directory -C "$repo" up "$@" >"$work/out" 2>&1 || result=bad
+	if [ -e "$repo/api/pnpm-workspace.yaml" ] || [ -e "$repo/frontend/pnpm-workspace.yaml" ]; then result=bad; fi
+	if [ "$path" = broker ]; then
+		grep -q '^up ' "$STUB_BROKER_LOG" || result=bad
+	else
+		grep -q ' up -d$' "$STUB_DOCKER_LOG" || result=bad
+	fi
+	check "$path: make up removes the empty files, then starts the stack" $result
+done
+
 rm -rf "$repo/api" "$repo/frontend"
 result=ok
 remove || result=bad
