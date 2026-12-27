@@ -22,6 +22,18 @@ _Avoid_: Minimum requirements, low-end hardware, small server
 A part of an instance that is off unless the operator turns it on, such as CodeQL or monitoring.
 _Avoid_: Add-on, extra, plugin (a plugin is one kind of component, optional or not)
 
+**Plugin**:
+A component an instance installs that does one step of an analysis, such as producing an SBOM or finding vulnerabilities. An analyzer chooses which plugins an analysis runs, and in which stage.
+_Avoid_: Scanner, module, analyzer (an analyzer is the ordered set of plugin stages)
+
+**Service**:
+A long-running component that does platform work outside any single step of an analysis, such as fetching a project's source, running a package import or updating the knowledge database. No analyzer chooses a service.
+_Avoid_: Plugin (a plugin does one step), daemon, microservice (informally fine)
+
+**Utility**:
+Shared code that services and plugins build on; it never runs on its own.
+_Avoid_: Library (informally fine), helper, common code
+
 **Preview feature**:
 A feature outside the stability promise of a release: its behaviour and the data it keeps may change between releases. Being a preview feature says nothing about whether it is on by default.
 _Avoid_: Experimental feature (an experiment is a domain concept), beta feature, labs
