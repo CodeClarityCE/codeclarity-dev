@@ -1,7 +1,8 @@
 #!/bin/sh
 # Tests that no script sourcing fresh-install/lib.sh defines a function lib.sh also defines,
 # since the definition sourced last silently replaces the other, and that its login works
-# against the current release and the one before ADR 0025.
+# against the current release and the one before ADR 0025, and that a stack that does not start
+# reports what holds its ports.
 # Usage: sh .cloud/scripts/tests/fresh-install-lib.test.sh
 root=$(cd "$(dirname "$0")/../../.." && pwd)
 lib="$root/.cloud/scripts/tests/fresh-install/lib.sh"
@@ -64,6 +65,35 @@ case "$url" in
 esac
 EOF
 chmod +x "$work/bin/curl"
+
+# Stand-ins that print their arguments; sudo runs the command, or refuses when $STUB_SUDO is no.
+cat >"$work/bin/sudo" <<'EOF'
+#!/bin/sh
+[ "$STUB_SUDO" = yes ] || exit 1
+shift
+echo "as root:"
+exec "$@"
+EOF
+for command in ss docker; do
+	printf '#!/bin/sh\necho "%s $*"\n' "$command" >"$work/bin/$command"
+done
+chmod +x "$work/bin/sudo" "$work/bin/ss" "$work/bin/docker"
+
+# Prints report_unsettled's output for a stack with no containers: $1 is yes when
+# sudo works, $2 is HTTP_PORT and $3 HTTPS_PORT.
+unsettled_report() {
+	PATH="$work/bin:$PATH" STUB_SUDO=$1 HTTP_PORT=$2 HTTPS_PORT=$3 \
+		sh -c 'compose() { :; }; . "$1"; report_unsettled' report "$lib"
+}
+
+out=$(unsettled_report yes "" "")
+case "$out" in *"as root:"*"ss -anptu ( sport = :80 or sport = :443 )"*"docker ps --filter publish=80 --filter publish=443 "*) r=ok ;; *) r=bad ;; esac
+check "a stack that does not start reports the sockets and containers on ports 80 and 443 (got: $(echo "$out" | tr '\n' ' '))" $r
+
+out=$(unsettled_report no 8080 8443)
+case "$out" in *"ss -anptu ( sport = :8080 or sport = :8443 )"*"docker ps --filter publish=8080 --filter publish=8443 "*) r=ok ;; *) r=bad ;; esac
+case "$out" in *"as root:"*) r=bad ;; esac
+check "without sudo it still reports them, on the ports the stack publishes (got: $(echo "$out" | tr '\n' ' '))" $r
 
 # Logs in with the stub answering as $1, then makes one get; prints the token and the headers sent.
 login_and_get() {
